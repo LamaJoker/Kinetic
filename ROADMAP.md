@@ -1,0 +1,236 @@
+# Kinetic — Roadmap
+
+> **Décembre 2026 — usage personnel.** L'offre Pro (entitlements), le push web,
+> le coach IA et l'interface anglaise ont été retirés du client : tout est gratuit,
+> en français, et les rappels passent par l'application Android. Les fonctions
+> serveur (`supabase/functions`) et les migrations restent en place mais ne sont
+> plus appelées. Les sections ci-dessous qui les citent sont historiques.
+
+> Source de vérité produit/technique. Remplace le blueprint Codex (qui décrivait
+> un état du repo largement périmé : il listait en « à faire » des features déjà
+> livrées et dépassées). Dernière vérification : **2026-12-15** (v9.44.0).
+
+## Livré de v9.28 à v9.37
+
+Vérifié dans le journal git, `PRODUCT.md` et le code :
+
+- ✅ **v9.28 — Mobilité** (Récup › Mobilité, `/mobilite`) : 53 mouvements, 17 routines,
+  6 tests d'amplitude, lecteur guidé, échauffement suggéré d'après la séance.
+- ✅ **v9.29 — Montée en charge unifiée** : un seul moteur (`planNextLoad`) pour le
+  pré-remplissage, le coach, « Cible » et « Proposé · Pourquoi ? » ; le poids visé du
+  modèle n'est plus qu'un point de départ. Puis (v9.33) historique du modèle en cours :
+  jamais une séance légère comparée à une lourde.
+- ✅ **v9.30 — Historique et courbes par séance d'origine** (segments « Toutes | Legs A |
+  Legs B », séance du record sur `/records`).
+- ✅ **v9.31 — Muscle principal et secondaires** des exercices perso (½ série par
+  secondaire dans l'onglet Muscles).
+- ✅ **v9.32 — Mobilité** : noms usuels et schémas animés (35 mouvements).
+- ✅ **v9.33 — Essai Apple Santé** : IPA HealthKit séparée, inutilisable avec AltStore
+  gratuit (l'accès HealthKit est retiré) ; n'est plus publiée. `/achievements` allégée.
+- ✅ **v9.34 — Apple Santé via l'app Raccourcis** (compte Apple gratuit) : « Kinetic
+  Santé » importe pas, sommeil, FC au repos, VFC, pesées et mesures de séance ;
+  « Kinetic Pesée » (option) envoie les pesées à Santé. Voir `docs/iphone.md`,
+  `docs/raccourcis/`.
+- ✅ **v9.35 — Garmin** : Health Connect élargi sur Android (pesées, activités, cœur,
+  calories, sommeil par phases) et clé API Personal Garmin (Body Battery, stress, VFC ;
+  iPhone et Android). Priorité Garmin > Health Connect > Santé, saisies à la main jamais
+  remplacées. Voir `docs/android.md`.
+- ✅ **v9.35.1 et v9.35.2 — Retours bêta** : modifier un exercice perso depuis un modèle ou
+  une séance sans perdre sa progression ; une série seulement égale au record n'est plus un
+  PR ; « Préc. », « Dernière fois » et le pré-remplissage reprennent la dernière séance du
+  MÊME modèle (le skull crusher du Push ne reprend plus celui d'Épaules-bras).
+- ✅ **v9.36 — Coach transversal** : « Adapter la séance ? » sur Séances (lot 2) ; ligne du
+  coach sur l'accueil et carte « Lecture croisée » sur Récupération, chaque famille avec sa
+  nature (mesure, déclaration, interprétation), sa source et sa fiabilité, « Pourquoi ? »
+  partagé ; référence sur 4 semaines des cartes santé ; scores calculés marqués
+  « Estimation Kinetic » ; historique du coach synchronisé (lot 3, v9.36.0).
+- ✅ **v9.37 — Nutrition à portée de pouce et fil des amis** : onglet « Nutrition » dans la
+  barre du bas (6 onglets, lisibles dès 320 px) ; anneaux du jour étiquetés pour les lecteurs
+  d'écran, « + Ajouter un repas » sous les anneaux, jour vide engageant ; fil des amis qui
+  mêle séances et records récents (sans nouvel appel serveur) et carte « Fil des amis » sur
+  l'accueil (compte connecté, masquée sinon).
+- ✅ **v9.37.1 — Revue technique externe** : profil validé avant tout calcul nutritionnel
+  (plus de NaN), plancher calorique d'un déficit (métabolisme de base, 1200 / 1500 kcal),
+  protéines calculées sur le poids d'un IMC de 25 en surpoids, macros qui font toujours le
+  total annoncé, même cible à l'inscription et dans Nutrition ; titres des tâches perso
+  gardés en texte brut (« & » ne s'affiche plus « &amp; ») ; OpenFoodFacts autorisé par la
+  CSP web ; code mort (CSP et limite de débit côté client) retiré.
+- ✅ **v9.37.2 — Fiabilité, robustesse, ergonomie** : jours et semaines comptés en heure
+  locale (une séance à 0 h 30 n'est plus rangée la veille, ni un lundi 0 h 30 dans la
+  semaine d'avant : heatmap, série record, bilan de la semaine, séance de référence) ;
+  sauvegarde JSON nettoyée à l'import (date illisible ignorée, nombres en texte relus,
+  jamais de « NaN kg ») ; XP, routine, nutrition et récompenses relus après un changement
+  de compte sans rechargement et après une synchro d'un autre appareil ; Récup › Routine :
+  les tâches du jour avant les lectures (Forme, Lecture croisée, santé).
+- ✅ **v9.37.3 — Palier 3 : thème Cyber** : l'ex-« Coach Avancé », qui ne débloquait plus
+  rien (le coach est ouvert à tous), ouvre le choix de couleur avec Cyber ; Violet, Phoenix
+  et Fantôme restent au niveau 7.
+- ✅ **v9.38.0 — Coach : techniques d'intensification** : séries dégressives et rest-pause
+  (bouton « Technique » de la saisie, feuille de correction, marques « Dégr. » / « RP »,
+  import Strong « D » et Hevy « dropset », export CSV) : comptées dans le volume, jamais
+  référence de montée en charge (des mini-séries ne bloquent plus la hausse) ; plateau :
+  pistes « une série de plus » (1 à 5 séries, sans fatigue) et technique sur la dernière
+  série selon le matériel (dégressive machine/poulie, rest-pause haltères/kettlebell/poids
+  du corps ; jamais à la barre ni sur squat/soulevé/presse) ; poids du corps : lest ou
+  variante proposés au-delà de la fourchette.
+- ✅ **v9.39.0 — Évolution d'un modèle** (demande d'un bêta-testeur) : Séances › Historique
+  filtré sur un modèle (ou menu du modèle › « Évolution ») : courbe par séance de la force
+  (e1RM à exercices égaux, en % depuis la première séance de la période), du volume, des
+  reps et du RPE moyen ; bilan des 3 dernières séances contre les 3 premières ; périodes
+  3 mois / 6 mois / 1 an / tout ; détail par exercice (meilleure série, avant → après).
+- ✅ **v9.40.0 — Tests de mobilité mesurés au téléphone** : deux tests en degrés, « Angle du
+  tibia en fente » et « Bras levé, angle mesuré ». L'accéléromètre lit l'angle du segment
+  (téléphone posé sur le tibia ou tenu contre l'avant-bras), le retient une fois stable et
+  le situe face à la moyenne publiée (tibia ≈ 30° ± 5°, Banwell 2019 ; bras ≈ 160°, Gill
+  2020). Sources vérifiées : Bennell 1998, Banwell 2019, Shimizu 2022, Gill 2020, Fleisig 2022. Saisie à la main possible (appli de niveau). Pas de mesure de distance au mur (aucun
+  capteur fiable côté web) ni de vidéos d'autres applis (droits) : protocole et repères
+  sourcés à la place.
+- ✅ **v9.41.0 — Poids qui stagne : objectif recalculé** (perte et prise) : sur les 28
+  derniers jours (au moins 3 semaines notées, 4 pesées sur 14 jours), si le poids ne baisse
+  pas (perte) ou ne monte pas (prise) d'au moins 0,1 kg/sem, Nutrition affiche « Ton poids
+  ne baisse / monte pas ». Apports du mauvais côté de l'objectif : conseil de le tenir
+  d'abord. Sinon, nouvel objectif calculé sur la maintenance mesurée (apports − pente des
+  pesées × 7 700 kcal/kg), même écart que le plan et mêmes planchers, pas de 500 kcal au
+  plus ; « Passer à … kcal » l'applique (gardé et synchronisé), « Plus tard » l'écarte
+  7 jours, « Revenir au calcul standard » rend la formule. Pas de nouvelle proposition
+  pendant 3 semaines après un ajustement.
+- ✅ **v9.42.0 — Viandes et poissons cuits** : les valeurs de la base étaient celles du cru,
+  sans le dire ; elles s'appellent désormais « … cru(e) » et 8 versions cuites s'ajoutent
+  (poulet blanc et cuisse, bœuf haché 5 % et steak, dinde, porc, saumon, cabillaud ;
+  CIQUAL, steak calculé depuis le cru). Peser cuit et noter cru sous-estimait les calories
+  jusqu'à un quart environ. Les anciens noms gardent leurs portions (journal, récents, favoris).
+- ✅ **v9.43.0 — Nouveautés et consignes de mesure** : au premier lancement après une mise
+  à jour, l'accueil montre « Nouveautés de la version … » (versions plus récentes que la
+  dernière vue, 3 au plus ; rien après une première installation). Chaque version a son
+  entrée dans `RELEASE_NOTES`, vérifiée par un test. Mensurations : sous chaque mesure, où
+  placer le ruban (repère précis, lu avec le champ), et le guide « Comment mesurer » rappelle
+  les conditions (matin, à jeun, debout, ruban horizontal, miroir).
+- ✅ **v9.44.0 — Favoris par repas** : un favori garde les repas où il a été épinglé ou
+  ajouté ; l'onglet Favoris d'un repas ne montre que les siens (« Voir les favoris des autres
+  repas » pour le reste). L'étoile agit sur le repas en cours. Favoris d'avant : repas
+  retrouvés dans les 28 derniers jours du journal, sinon montrés partout.
+
+## À venir
+
+- **Coach transversal — suite** (lots 1 à 3 livrés en v9.36) : affiner les seuils avec
+  l'usage réel des bêta-testeurs. Principe inchangé :
+  croiser entraînement, poids, sommeil, FC, VFC, Body Battery et nutrition dans une même lecture. Chaque élément dit sa nature :
+  **mesure** (montre, balance), **déclaration** (saisie, ressenti) ou **interprétation**
+  (déduite par Kinetic). Des repères et des pistes, **jamais de diagnostic**.
+- **Mobilité — relecture par un kiné** : les niveaux de preuve A/B/C portent sur la méthode,
+  pas sur chaque geste. Avant de présenter la bibliothèque comme « validée », la faire relire
+  par un kinésithérapeute (choix, consignes, dose, contre-indications) et tracer qui a
+  validé quoi et quand. Aujourd'hui l'app la présente comme contenu éducatif.
+- **Accueil plus court** : 15 cartes à la suite (~4 écrans sur iPhone). Pistes : fusionner
+  « Cette semaine » et « Objectifs semaine » (deux compteurs de séances), aligner l'objectif
+  hebdomadaire (3) sur le programme (4 séances), regrouper les raccourcis. À décider.
+- **CSP** : `style-src 'unsafe-inline'` reste nécessaire (76 attributs `style` et 65
+  `:style` Alpine) ; risque faible tant que `script-src` est `'self'` seul. L'app native
+  (Capacitor) n'a pas de CSP : en ajouter une demande de recenser les hôtes appelés en natif.
+
+---
+
+## État vérifié au 2026-05-28 (historique)
+
+Côté **suivi d'entraînement, l'app est quasi feature-complete**. Constaté fichier
+par fichier dans `kinetic-prod` :
+
+- **19 routes** : dashboard, seances, progression, records, plates, achievements,
+  photos, mensurations, programs, glossaire, bodyweight, nutrition, vitalité,
+  profile, onboarding, login, program…
+- **22 domaines purs** (`packages/core/src/domain`) : progression, analytics,
+  deload, strength-score, tempo, exercise-substitution, workout-generator,
+  muscle-balance, achievements, heatmap, plate-calculator, workout-share,
+  profile-share, goals, glossary, programs-catalog, xp, streak, task, nutrition,
+  program.
+- **9 stores**, **migrations 001→008** (training tables, push_subscriptions,
+  ai_coach_usage, vitals RLS), **~1000+ tests** (78 fichiers, ~1182 `it()`).
+- **Shell natif Android présent** : Capacitor configuré, scripts `android:*`,
+  plugins installés (local-notifications, camera, haptics, share, filesystem).
+  Les rappels streak sont déjà fiables sur Android (`streak-reminder.ts` utilise
+  `@capacitor/local-notifications`, fallback web Notification en PWA).
+
+Déjà livré (le blueprint Codex le listait pourtant en Phase 1/2/3) : migration
+004 (+ bodyweight + weekly_goals), écran Progression + graphes, génération auto
+de templates, goals (domaine + store), streak-reminder, `suggestProgression()`
+branché dans seances, export branché dans profile, import Strong/Hevy, push web,
+AI coach (env-gated), i18n FR/EN, timer de repos plein écran, quick-restart.
+
+---
+
+## P0 — Décisions stratégiques bloquantes
+
+**1. Monétisation — EN COURS (2026-06-18).** Modèle free/Pro défini + **couche
+d'entitlement livrée** (`entitlements.domain.ts` : `effectiveTier`/`isPro`/`canUse`/
+`startTrial`, essai 7 j, `PRO_FEATURES`, limite programmes gratuits). Reste :
+gates UI sur la couche insight + checkout Stripe + webhook (Edge Function Supabase
+
+- table `subscriptions`). **Effort restant : M–L.**
+  Free = log + historique (jamais gaté) + stats de base + programmes illimités. Pro
+  (~4,99 €/mois) = intelligence : auto-progression, deload, analytics avancées, AI
+  coach, scan nutrition, export.
+
+**2. iOS natif + Health — ✅ TRANCHÉ.** iOS natif configuré (`apps/web/ios`),
+`.ipa` publiée avec chaque version et installée par AltStore ou SideStore
+(`docs/iphone.md`). Santé : Health Connect sur Android (`@capgo/capacitor-health`),
+Apple Santé par l'app Raccourcis sur iPhone (v9.34, HealthKit direct impossible
+avec un compte Apple gratuit), Garmin par Health Connect et l'API Personal (v9.35).
+
+---
+
+## P1 — Activer ce qui est codé mais pas live (faible coût, fort impact)
+
+- **Push web** : pipeline VAPID réel (`lib/push.ts` + table `push_subscriptions`
+  - Edge `send-push`). Reste : déployer l'Edge Function, définir
+    `VITE_VAPID_PUBLIC_KEY`, tester Android + iOS-PWA. **S–M.**
+- **AI coach** : `lib/ai-coach.ts` réel mais env-gated. Reste : clé API, vérifier
+  le quota (migration 008), garde-fou coût. **S.**
+- **Vérifier le déploiement des migrations 004→008 sur Supabase prod.** **S.**
+
+---
+
+## P2 — Qualité du moteur d'autorégulation _(✅ LIVRÉ 2026-06-18)_
+
+L'engine fonctionne (fenêtre deload 14j, charge de départ profil-aware, deload
+réduisant volume ET intensité). Les gaps identifiés sont désormais comblés :
+
+- ✅ **Tables RPE→%1RM (RTS/Tuchscherer)** — `rpe-chart.domain.ts` livré.
+- ✅ **Sélection du top-set** — `suggestProgression` utilise désormais le meilleur
+  set de la dernière séance (`pickTopSet`), plus le dernier set littéral.
+- ✅ **e1RM RPE-aware** — `estimatedE1rmFromRpe()` ; la charge cible d'augmentation
+  est calculée via la charte RTS, plus un `+increment` aveugle.
+- ✅ **Deload via volume (MEV/MRV)** (retiré en v9.36 : jamais branché, remplacé par le coach transversal) — `deload-advisor.domain.ts` :
+  `buildDeloadRecommendation()` combine volume hebdo/muscle vs MRV (repères RP/
+  Israetel) ET `needsDeload()` (fatigue RPE) en une reco de planification.
+
+---
+
+## P3 — Engagement (dépend de P1 push)
+
+- **Bilan hebdo automatique** (tonnage + PR + streak) le dimanche. **S** une fois
+  push live.
+- **Rappel streak H-4** avant reset — fiable sur Android (déjà câblé) ; best-effort
+  en PWA pure / iOS-PWA (limite inhérente).
+- **Referral** (1 mois Pro/ami) — dépend de P0-1 (entitlement). **M.**
+
+---
+
+## P4 — Social & long terme
+
+- **Profil public hébergé** (au-delà du token `workout-share`/`profile-share`
+  déjà codé). **M.**
+- ~~**Health sync réel**~~ ✅ **livré** : Health Connect, Apple Santé via
+  Raccourcis (v9.34), Garmin (v9.35). Croisées par le coach transversal (v9.36).
+- ~~**Scanner code-barres nutrition** (OpenFoodFacts)~~ ✅ **livré 2026-06-18** :
+  `openfoodfacts.domain.ts` (parseur pur — normalise les données crowdsourcées :
+  kcal/kJ/Atwater, marques, portions) + `lib/openfoodfacts.ts` (fetch) + méthode
+  `scanBarcode` du store nutrition + champ code-barres dans la page. Recherche par
+  saisie du code ; scan caméra (plugin ML Kit) = ajout futur trivial.
+
+---
+
+## Séquencement recommandé
+
+- Objectif **lancer/monétiser** : P0-1 (entitlement + Stripe) → P1 (activer push +
+  AI coach).
+- Objectif **qualité produit d'abord** : P2 (moteur, en cours) → P1.

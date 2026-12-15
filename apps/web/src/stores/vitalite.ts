@@ -1,0 +1,789 @@
+﻿import {
+  STORAGE_KEYS,
+  awardXp,
+  completeTask_usecase,
+  createTask,
+  syncDailyLog,
+  undoTask_usecase,
+} from '@kinetic/core';
+import type { Task } from '@kinetic/core';
+import { getDeps } from '../deps';
+import { cleanUserText, decodeLegacyEntities } from '../lib/security';
+import { syncWidget } from '../lib/widget';
+import { syncRoutineReminder } from '../lib/reminders';
+import { readHealthToday, SLEEP_GOAL_MIN, STEPS_GOAL } from '../lib/health';
+import { healthShortcutsAvailable } from '../lib/health-shortcut-gate';
+import { deviceHealthDue, garminKeySet } from '../lib/device-health-gate';
+import { hapticSuccess } from '../lib/haptics';
+import { announceLevelUp, celebrate, highestLevelUp, routineCelebration } from '../lib/celebration';
+import { notify } from '../lib/notify';
+
+const PRIORITY_LABEL = { high: 'haute', med: 'moyenne', low: 'faible' } as const;
+const STEPS_TASK = 'evening-walk';
+const SLEEP_TASK = 'sleep-routine';
+
+function formatSleep(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+}
+
+interface DefaultTaskSpec {
+  id: string;
+  title: string;
+  icon: string;
+  xp: number;
+  priority: 'high' | 'med' | 'low';
+  /** If set, the task only appears every N days (not daily). */
+  intervalDays?: number;
+}
+
+/**
+ * Routine de récupération : ce qui fait progresser entre deux séances.
+ * Les ids historiques (morning-stretch, sleep-routine, hydration, evening-walk,
+ * journaling) sont conservés pour garder l'historique des jours passés.
+ */
+const DEFAULT_TASKS_SPEC: DefaultTaskSpec[] = [
+  { id: 'sleep-routine', title: 'Dormir 7 h ou plus', icon: '', xp: 50, priority: 'high' as const },
+  {
+    id: 'protein-target',
+    title: 'Atteindre ton objectif de protéines',
+    icon: '',
+    xp: 50,
+    priority: 'high' as const,
+  },
+  {
+    id: 'morning-stretch',
+    title: 'Mobilité 10 minutes',
+    icon: '',
+    xp: 40,
+    priority: 'med' as const,
+  },
+  { id: 'hydration', title: "Boire 2 L d'eau", icon: '', xp: 40, priority: 'med' as const },
+  { id: 'evening-walk', title: 'Marcher 8 000 pas', icon: '', xp: 40, priority: 'med' as const },
+  {
+    id: 'journaling',
+    title: 'Noter ton énergie et tes courbatures',
+    icon: '',
+    xp: 30,
+    priority: 'low' as const,
+  },
+  {
+    id: 'screen-off',
+    title: "Pas d'écran 30 min avant de dormir",
+    icon: '',
+    xp: 30,
+    priority: 'low' as const,
+  },
+];
+
+export interface CustomTaskSpec {
+  id: string;
+  title: string;
+  icon: string;
+  xp: number;
+  priority: 'high' | 'med' | 'low';
+}
+
+export interface HistoryDay {
+  date: string;
+  label: string;
+  doneIds: string[];
+  tasks: { id: string; title: string; icon: string }[];
+}
+
+const KEY_CUSTOM_TASKS = STORAGE_KEYS.VITALITE_CUSTOM_TASKS;
+const KEY_HIDDEN_TASKS = STORAGE_KEYS.VITALITE_HIDDEN_TASKS;
+const KEY_INTERVAL_LAST_DONE = STORAGE_KEYS.VITALITE_INTERVAL_LAST_DONE;
+
+function daysBetween(isoA: string, isoB: string): number {
+  return Math.floor(
+    Math.abs(new Date(isoB).getTime() - new Date(isoA).getTime()) / (1000 * 60 * 60 * 24),
+  );
+}
+
+/** Module Santé (raccourci iPhone, tâches décochées à la main), chargé à la demande. */
+const healthShortcut = () => import('../lib/health-shortcut');
+
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateIso(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateLabel(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('fr-FR', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+function buildTasks(customSpecs: CustomTaskSpec[]): Task[] {
+  const today = todayIso();
+  return [...DEFAULT_TASKS_SPEC, ...customSpecs].map((spec) =>
+    createTask({
+      id: spec.id,
+      title: spec.title,
+      icon: spec.icon,
+      xp: spec.xp,
+      priority: spec.priority,
+      type: 'recurring',
+      createdAt: today,
+    }),
+  );
+}
+
+export function vitaliteStore() {
+  return {
+    tasks: [] as Task[],
+    customSpecs: [] as CustomTaskSpec[],
+    loading: true,
+    healthSteps: null as number | null,
+    healthSleep: null as number | null,
+    _intervalLastDone: {} as Record<string, string>,
+    completingId: null as string | null,
+    _pendingIds: [] as string[],
+
+    showAddForm: false,
+    newTaskTitle: '',
+    newTaskIcon: '⭐',
+    newTaskXp: 40,
+    newTaskPriority: 'med' as 'high' | 'med' | 'low',
+    addFormError: '',
+
+    showHistory: false,
+    historyDays: [] as HistoryDay[],
+    historyLoading: false,
+    detailDay: null as HistoryDay | null,
+
+    // Liste des IDs de tâches par défaut que l'utilisateur a choisi de masquer.
+    // Les tâches custom ne sont JAMAIS dans cette liste (elles sont supprimées
+    // via deleteCustomTask). Persisté dans IDB sous KEY_HIDDEN_TASKS.
+    hiddenIds: [] as string[],
+    // Pré-calculé à chaque mutation de hiddenIds. Évite un appel de méthode
+    // dans le x-for du panel "Masquées" — Alpine CSP préfère les properties
+    // directes plutôt que les invocations dans les expressions de boucle.
+    hiddenSpecsList: [] as { id: string; title: string; icon: string; xp: number }[],
+    showHidden: false,
+
+    emojiSuggestions: [
+      '⭐',
+      '🏋️',
+      '🧘',
+      '🚶',
+      '🥗',
+      '💧',
+      '📚',
+      '📝',
+      '🎯',
+      '🔥',
+      '💪',
+      '🏃',
+      '🧠',
+      '😴',
+      '🚴',
+      '🤸',
+      '🥦',
+      '🫁',
+      '⚡',
+      '🎸',
+    ],
+
+    /**
+     * `withHealth` : false quand le store est relu après une synchro (lib/store-refresh) :
+     * la lecture Santé n'y est pas relancée (elle peut écrire, et cette écriture
+     * repartirait vers les autres appareils).
+     */
+    async init(withHealth = true): Promise<void> {
+      // Helper: race a storage read against a timeout so a hung IDB connection
+      // doesn't block the UI indefinitely. We observed WebKit (mobile-safari)
+      // CI sporadically leaving IDB reads pending for >90 s. With this fallback
+      // the store renders default tasks after 3 s, keeping the page usable.
+      const withTimeout = <T>(p: Promise<T>): Promise<T | null> =>
+        Promise.race([
+          p.then((v) => v ?? null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]);
+      try {
+        const deps = await getDeps();
+        const today = todayIso();
+        // Quatre lectures en parallèle (l'anneau « Récupération » de l'accueil en dépend).
+        const [customSpecs, doneIdsRaw, hiddenIds, intervalLastDone] = await Promise.all([
+          withTimeout(deps.storage.get<CustomTaskSpec[]>(KEY_CUSTOM_TASKS)),
+          withTimeout(deps.storage.get<string[]>(STORAGE_KEYS.VITALITE_DONE(today))),
+          withTimeout(deps.storage.get<string[]>(KEY_HIDDEN_TASKS)),
+          withTimeout(deps.storage.get<Record<string, string>>(KEY_INTERVAL_LAST_DONE)),
+        ]);
+        // Titres d'avant v9.37.1 encodés en entités HTML (« &amp; ») : décodés à la lecture.
+        this.customSpecs = (customSpecs ?? []).map((spec) => ({
+          ...spec,
+          title: decodeLegacyEntities(spec.title),
+        }));
+        const doneIds = doneIdsRaw ?? [];
+        this.hiddenIds = hiddenIds ?? [];
+        this._intervalLastDone = intervalLastDone ?? {};
+        this._recomputeHiddenSpecsList();
+        this.tasks = buildTasks(this.customSpecs)
+          .filter((task) => {
+            if (this.hiddenIds.includes(task.id)) return false;
+            const spec = DEFAULT_TASKS_SPEC.find((s) => s.id === task.id);
+            if (spec?.intervalDays) {
+              const lastDone = this._intervalLastDone[task.id];
+              return !lastDone || daysBetween(lastDone, today) >= spec.intervalDays;
+            }
+            return true;
+          })
+          .map((task) =>
+            doneIds.includes(task.id)
+              ? { ...task, done: true, completedAt: today, completionCount: 1 }
+              : task,
+          );
+      } catch (err) {
+        console.error('[vitalite] init failed:', err);
+        this.tasks = buildTasks([]);
+      } finally {
+        this.loading = false;
+        this._syncNative();
+        if (withHealth) void this.syncHealth();
+      }
+    },
+
+    /** `byUser` : coche faite au doigt (vibration de succès) ; false pour Health Connect. */
+    async complete(taskId: string, byUser = true): Promise<void> {
+      if (this._pendingIds.includes(taskId)) return;
+      const task = this.tasks.find((entry) => entry.id === taskId);
+      if (!task || task.done) return;
+
+      this._pendingIds = [...this._pendingIds, taskId];
+      this.completingId = taskId;
+
+      try {
+        const deps = await getDeps();
+        const today = todayIso();
+        const result = await completeTask_usecase(
+          { storage: deps.storage, clock: deps.clock, notifier: deps.notifier },
+          { task, idempotencyKey: `vitalite:${taskId}:${today}` },
+        );
+
+        if (!result.ok) {
+          if (result.reason === 'already_completed_today' || result.reason === 'already_done') {
+            this.tasks = this.tasks.map((entry) =>
+              entry.id === taskId
+                ? {
+                    ...entry,
+                    done: true,
+                    completedAt: today,
+                    completionCount: entry.completionCount + 1,
+                  }
+                : entry,
+            );
+          }
+          return;
+        }
+
+        this.tasks = this.tasks.map((entry) =>
+          entry.id === taskId
+            ? {
+                ...entry,
+                done: true,
+                completedAt: today,
+                completionCount: entry.completionCount + 1,
+              }
+            : entry,
+        );
+
+        if (byUser === true) hapticSuccess(); // tâche cochée
+        // Dernière tâche cochée à la main : routine du jour à 100 %.
+        if (byUser === true && this.allDone) celebrate(routineCelebration(this.totalCount));
+
+        const doneKey = STORAGE_KEYS.VITALITE_DONE(today);
+        const doneIds = (await deps.storage.get<string[]>(doneKey)) ?? [];
+        if (!doneIds.includes(taskId)) {
+          await deps.storage.set(doneKey, [...doneIds, taskId]);
+        }
+
+        const defaultSpec = DEFAULT_TASKS_SPEC.find((s) => s.id === taskId);
+        if (defaultSpec?.intervalDays) {
+          const updated = { ...this._intervalLastDone, [taskId]: today };
+          await deps.storage.set(KEY_INTERVAL_LAST_DONE, updated);
+          this._intervalLastDone = updated;
+        }
+
+        // Le bonus +20 % peut, à lui seul, faire passer un niveau : il est
+        // célébré comme les autres (une seule carte, le plus haut niveau).
+        let bonusResult: Awaited<ReturnType<typeof awardXp>> | null = null;
+        if (this._hasXpBonus()) {
+          const bonusXp = Math.round(task.xp * 0.2);
+          try {
+            bonusResult = await awardXp(
+              { storage: deps.storage, notifier: deps.notifier },
+              {
+                amount: bonusXp,
+                idempotencyKey: `vitalite:bonus:${taskId}:${today}`,
+                silent: true,
+              },
+            );
+          } catch (bonusErr) {
+            // Bonus non bloquant : on garde la complétion principale réussie.
+            console.warn('[vitalite] bonus XP failed (non-bloquant):', bonusErr);
+          }
+        }
+
+        await this._refreshXpStore();
+        void syncDailyLog({
+          storage: deps.storage,
+          clock: deps.clock,
+          dailyLogSync: deps.dailyLogSync,
+        }).catch((err) => console.warn('[vitalite] sync failed:', err));
+
+        announceLevelUp(highestLevelUp([result, bonusResult]));
+      } catch (err) {
+        console.error('[vitalite] complete failed:', err);
+        notify('error', 'Impossible de valider la tâche. Réessaie.');
+      } finally {
+        this._pendingIds = this._pendingIds.filter((id) => id !== taskId);
+        this.completingId = null;
+        this._syncNative();
+      }
+    },
+
+    async undo(taskId: string): Promise<void> {
+      if (this._pendingIds.includes(taskId)) return;
+      const task = this.tasks.find((entry) => entry.id === taskId);
+      if (!task || !task.done) return;
+
+      this._pendingIds = [...this._pendingIds, taskId];
+      this.completingId = taskId;
+
+      try {
+        const deps = await getDeps();
+        const today = todayIso();
+        const bonusXp = this._hasXpBonus() ? Math.round(task.xp * 0.2) : 0;
+        const undoInput = {
+          task,
+          idempotencyKey: `vitalite:${taskId}:${today}`,
+          bonusXp,
+          ...(bonusXp > 0 ? { bonusIdempotencyKey: `vitalite:bonus:${taskId}:${today}` } : {}),
+        };
+        const result = await undoTask_usecase(
+          { storage: deps.storage, clock: deps.clock, notifier: deps.notifier },
+          undoInput,
+        );
+
+        if (!result.ok) {
+          notify('error', "Impossible d'annuler. Réessaie.");
+          return;
+        }
+        if (!result.undone) {
+          notify('info', "Cette tâche n'était plus validée.");
+          return;
+        }
+
+        this.tasks = this.tasks.map((entry) =>
+          entry.id === taskId
+            ? {
+                ...entry,
+                done: false,
+                completedAt: null,
+                completionCount: Math.max(0, entry.completionCount - 1),
+              }
+            : entry,
+        );
+
+        // Décochée à la main : Santé ne la recoche plus aujourd'hui (pas d'XP en boucle).
+        if (taskId === STEPS_TASK || taskId === SLEEP_TASK)
+          await healthShortcut().then(
+            (m) => m.rememberAutoOff(today, taskId),
+            () => undefined,
+          );
+
+        await this._refreshXpStore();
+        void syncDailyLog({
+          storage: deps.storage,
+          clock: deps.clock,
+          dailyLogSync: deps.dailyLogSync,
+        }).catch((err) => console.warn('[vitalite] sync failed after undo:', err));
+      } catch (err) {
+        console.error('[vitalite] undo failed:', err);
+        notify('error', "Impossible d'annuler. Réessaie.");
+      } finally {
+        this._pendingIds = this._pendingIds.filter((id) => id !== taskId);
+        this.completingId = null;
+        this._syncNative();
+      }
+    },
+
+    closeAddForm(): void {
+      this.showAddForm = false;
+      this.addFormError = '';
+    },
+
+    async addCustomTask(): Promise<void> {
+      this.addFormError = '';
+      // Texte brut (affiché par x-text) : « Pain & beurre » reste « Pain & beurre ».
+      const title = cleanUserText(this.newTaskTitle, 60);
+      if (!title) {
+        this.addFormError = 'Le titre est requis.';
+        return;
+      }
+
+      const spec: CustomTaskSpec = {
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title,
+        icon: this.newTaskIcon || '⭐',
+        xp: Math.max(10, Math.min(200, Number(this.newTaskXp) || 40)),
+        priority: this.newTaskPriority,
+      };
+
+      try {
+        const deps = await getDeps();
+        const updatedSpecs = [...this.customSpecs, spec];
+        await deps.storage.set(KEY_CUSTOM_TASKS, updatedSpecs);
+        // Mutate in-memory only after storage succeeds to keep state consistent
+        this.customSpecs = updatedSpecs;
+
+        const newTask = createTask({
+          id: spec.id,
+          title: spec.title,
+          icon: spec.icon,
+          xp: spec.xp,
+          priority: spec.priority,
+          type: 'recurring',
+          createdAt: todayIso(),
+        });
+        this.tasks = [...this.tasks, newTask];
+        this._syncNative();
+
+        this.newTaskTitle = '';
+        this.newTaskIcon = '⭐';
+        this.newTaskXp = 40;
+        this.newTaskPriority = 'med';
+        this.showAddForm = false;
+        notify('success', `Tâche « ${spec.title} » ajoutée`);
+      } catch (err) {
+        console.error('[vitalite] addCustomTask failed:', err);
+        notify('error', "Impossible d'ajouter la tâche.");
+      }
+    },
+
+    async deleteCustomTask(id: string): Promise<void> {
+      if (this._pendingIds.includes(id)) return;
+      this._pendingIds = [...this._pendingIds, id];
+      try {
+        const deps = await getDeps();
+        const updatedSpecs = this.customSpecs.filter((entry) => entry.id !== id);
+        await deps.storage.set(KEY_CUSTOM_TASKS, updatedSpecs);
+        // Mutate in-memory only after storage succeeds
+        this.customSpecs = updatedSpecs;
+        this.tasks = this.tasks.filter((entry) => entry.id !== id);
+        this._syncNative();
+        notify('info', 'Tâche supprimée');
+      } catch (err) {
+        console.error('[vitalite] deleteCustomTask failed:', err);
+        notify('error', 'Impossible de supprimer la tâche.');
+      } finally {
+        this._pendingIds = this._pendingIds.filter((pendingId) => pendingId !== id);
+      }
+    },
+
+    isCustom(id: string): boolean {
+      return this.customSpecs.some((entry) => entry.id === id);
+    },
+
+    /**
+     * Glisser une tâche vers la gauche : « Supprimer » (tâche personnalisée),
+     * « Masquer » (tâche par défaut non faite, réversible) ou '' (geste désactivé).
+     * Mêmes règles que les boutons du mode édition.
+     */
+    swipeLeftLabel(task: { id: string; done: boolean }): string {
+      if (this.isLocked(task.id)) return '';
+      if (this.isCustom(task.id)) return 'Supprimer';
+      return task.done ? '' : 'Masquer';
+    },
+
+    /** Action du glisser à gauche (voir swipeLeftLabel). */
+    async swipeRemove(id: string): Promise<void> {
+      const task = this.tasks.find((entry) => entry.id === id);
+      if (!task) return;
+      const label = this.swipeLeftLabel(task);
+      if (label === 'Supprimer') await this.deleteCustomTask(id);
+      else if (label === 'Masquer') await this.hideTask(id);
+    },
+
+    /**
+     * Masque une tâche par défaut. Les tâches custom doivent être supprimées
+     * via deleteCustomTask (action irréversible) ; les défauts sont masquables
+     * (réversible via unhideTask). Retire la tâche de this.tasks immédiatement
+     * et persiste hiddenIds en IDB.
+     */
+    async hideTask(id: string): Promise<void> {
+      // Sécurité : refuser de masquer une tâche custom (devrait passer par delete)
+      if (this.isCustom(id)) return;
+      if (this.hiddenIds.includes(id)) return;
+      try {
+        const deps = await getDeps();
+        const updatedHiddenIds = [...this.hiddenIds, id];
+        await deps.storage.set(KEY_HIDDEN_TASKS, updatedHiddenIds);
+        // Mutate in-memory only after storage succeeds
+        this.hiddenIds = updatedHiddenIds;
+        this.tasks = this.tasks.filter((task) => task.id !== id);
+        this._syncNative();
+        this._recomputeHiddenSpecsList();
+        notify('info', 'Tâche masquée');
+      } catch (err) {
+        console.error('[vitalite] hideTask failed:', err);
+        notify('error', 'Impossible de masquer la tâche.');
+      }
+    },
+
+    /**
+     * Restaure une tâche par défaut précédemment masquée. La remet dans
+     * this.tasks à sa position d'origine (selon DEFAULT_TASKS_SPEC) et
+     * recharge son état done depuis IDB.
+     */
+    async unhideTask(id: string): Promise<void> {
+      if (!this.hiddenIds.includes(id)) return;
+      try {
+        const deps = await getDeps();
+        const updatedHiddenIds = this.hiddenIds.filter((entry) => entry !== id);
+        await deps.storage.set(KEY_HIDDEN_TASKS, updatedHiddenIds);
+        // Mutate in-memory only after storage succeeds
+        this.hiddenIds = updatedHiddenIds;
+        const today = todayIso();
+        const doneIds = (await deps.storage.get<string[]>(STORAGE_KEYS.VITALITE_DONE(today))) ?? [];
+        // Rebuild tasks list to insert the restored task at its canonical position
+        this.tasks = buildTasks(this.customSpecs)
+          .filter((task) => {
+            if (this.hiddenIds.includes(task.id)) return false;
+            const spec = DEFAULT_TASKS_SPEC.find((s) => s.id === task.id);
+            if (spec?.intervalDays) {
+              const lastDone = this._intervalLastDone[task.id];
+              return !lastDone || daysBetween(lastDone, today) >= spec.intervalDays;
+            }
+            return true;
+          })
+          .map((task) =>
+            doneIds.includes(task.id)
+              ? { ...task, done: true, completedAt: today, completionCount: 1 }
+              : task,
+          );
+        this._recomputeHiddenSpecsList();
+        this._syncNative();
+        notify('success', 'Tâche restaurée');
+      } catch (err) {
+        console.error('[vitalite] unhideTask failed:', err);
+        notify('error', 'Impossible de restaurer la tâche.');
+      }
+    },
+
+    /**
+     * Met à jour la liste pré-calculée des tâches masquées (avec leurs specs
+     * complètes) pour le panel UI. À appeler après toute mutation de hiddenIds.
+     */
+    _recomputeHiddenSpecsList(): void {
+      this.hiddenSpecsList = DEFAULT_TASKS_SPEC.filter((spec) =>
+        this.hiddenIds.includes(spec.id),
+      ).map((spec) => ({
+        id: spec.id,
+        title: spec.title,
+        icon: spec.icon,
+        xp: spec.xp,
+      }));
+    },
+
+    async loadHistory(): Promise<void> {
+      if (this.historyLoading) return;
+      this.historyLoading = true;
+      try {
+        const deps = await getDeps();
+        const taskMap = new Map(
+          [...DEFAULT_TASKS_SPEC, ...this.customSpecs].map((entry) => [
+            entry.id,
+            {
+              id: entry.id,
+              title: entry.title,
+              icon: entry.icon,
+            },
+          ]),
+        );
+        const dates = Array.from({ length: this._rewardsHistoryDays() }, (_, index) =>
+          dateIso(-(index + 1)),
+        );
+        // Batching par 5 pour éviter d'engorger le thread IDB sur mobile
+        const BATCH = 5;
+        const allDoneIds: (string[] | null)[] = [];
+        for (let i = 0; i < dates.length; i += BATCH) {
+          const batchResult = await Promise.all(
+            dates
+              .slice(i, i + BATCH)
+              .map((date) => deps.storage.get<string[]>(STORAGE_KEYS.VITALITE_DONE(date))),
+          );
+          allDoneIds.push(...batchResult);
+        }
+        this.historyDays = dates.map((date, index) => {
+          const doneIds = allDoneIds[index] ?? [];
+          return {
+            date,
+            label: dateLabel(date),
+            doneIds,
+            tasks: doneIds.map((id) => taskMap.get(id) ?? { id, title: id, icon: '✓' }),
+          };
+        });
+      } catch (err) {
+        console.error('[vitalite] loadHistory failed:', err);
+      } finally {
+        this.historyLoading = false;
+      }
+    },
+
+    async toggleHistory(): Promise<void> {
+      this.showHistory = !this.showHistory;
+      if (this.showHistory && this.historyDays.length === 0) {
+        await this.loadHistory();
+      }
+    },
+
+    /** Texte sous le titre d'une tâche ; pas et sommeil lus dans Health Connect. */
+    taskMeta(task: Task): string {
+      const fmt = (n: number) => n.toLocaleString('fr-FR');
+      if (task.id === STEPS_TASK && this.healthSteps !== null) {
+        return `${fmt(this.healthSteps)} / ${fmt(STEPS_GOAL)} pas aujourd'hui`;
+      }
+      if (task.id === SLEEP_TASK && this.healthSleep !== null) {
+        return `${formatSleep(this.healthSleep)} de sommeil cette nuit`;
+      }
+      if (task.done) return 'Terminé';
+      return `+${task.xp} XP · Priorité ${PRIORITY_LABEL[task.priority as keyof typeof PRIORITY_LABEL] ?? ''}`;
+    },
+
+    /** Pastille de priorité : rouge (haute), jaune (moyenne), vert (faible). */
+    priorityDot(task: Task): string {
+      if (task.done) return 'bg-gray-700';
+      if (task.priority === 'high') return 'bg-kinetic-coral';
+      if (task.priority === 'med') return 'bg-kinetic-gold';
+      return 'bg-kinetic-teal';
+    },
+
+    /** Style de l'anneau héros (variable CSS --p lue par .k-ring-value). */
+    get ringStyle(): string {
+      return `--p: ${this.progress}`;
+    },
+
+    /**
+     * Lit Health Connect (ou, sur iPhone, les données importées par le raccourci Santé) et
+     * valide les tâches pas / sommeil quand l'objectif est atteint.
+     */
+    async syncHealth(opts?: { noAuto?: boolean }): Promise<void> {
+      // Android (Health Connect) et clé Garmin : import automatique, au plus toutes les 2 h.
+      if (!opts?.noAuto && deviceHealthDue(new Date()))
+        void import('../lib/device-health')
+          .then((m) => m.deviceHealthSync({ manual: false }))
+          .catch(() => undefined);
+      let { steps, sleepMinutes } = await readHealthToday();
+      // iPhone : données importées par le raccourci Santé (et import automatique si c'est l'heure).
+      if (healthShortcutsAvailable()) {
+        try {
+          ({ steps, sleepMinutes } = await (
+            await healthShortcut()
+          ).shortcutHealthToday({ steps, sleepMinutes }));
+        } catch {
+          /* données Santé illisibles : rien de plus */
+        }
+      }
+      // Clé Garmin : pas et sommeil importés (HEALTH_DAYS) quand l'appareil ne donne rien.
+      if ((steps === null || sleepMinutes === null) && garminKeySet()) {
+        const t = await import('../lib/health-store')
+          .then((m) => m.todayFromHealthDays())
+          .catch(() => ({ steps: null, sleepMinutes: null }));
+        steps ??= t.steps;
+        sleepMinutes ??= t.sleepMinutes;
+      }
+      this.healthSteps = steps;
+      this.healthSleep = sleepMinutes;
+      const reached: string[] = [];
+      if (steps !== null && steps >= STEPS_GOAL) reached.push(STEPS_TASK);
+      if (sleepMinutes !== null && sleepMinutes >= SLEEP_GOAL_MIN) reached.push(SLEEP_TASK);
+      const off =
+        reached.length > 0
+          ? await healthShortcut().then(
+              (m) => m.healthAutoOff(todayIso()),
+              () => [],
+            )
+          : [];
+      for (const id of reached.filter((r) => !off.includes(r))) {
+        const task = this.tasks.find((entry) => entry.id === id);
+        if (task && !task.done) await this.complete(id, false);
+      }
+    },
+
+    /** Widget d'écran d'accueil et rappel de routine (application Android). */
+    _syncNative(): void {
+      const routine = { done: this.doneCount, total: this.totalCount };
+      void syncWidget(routine);
+      void syncRoutineReminder(routine);
+    },
+
+    async _refreshXpStore(): Promise<void> {
+      const Alpine = (window as unknown as { Alpine: { store: (name: string) => unknown } }).Alpine;
+      const xp = Alpine.store('xp') as { reload?: () => Promise<void> } | undefined;
+      await xp?.reload?.();
+    },
+
+    get doneCount(): number {
+      return this.tasks.filter((entry) => entry.done).length;
+    },
+
+    get totalCount(): number {
+      return this.tasks.length;
+    },
+
+    get progress(): number {
+      return this.totalCount === 0 ? 0 : Math.round((this.doneCount / this.totalCount) * 100);
+    },
+
+    get allDone(): boolean {
+      return this.totalCount > 0 && this.doneCount === this.totalCount;
+    },
+
+    isLocked(id: string): boolean {
+      return this._pendingIds.includes(id);
+    },
+
+    destroy(): void {
+      this._pendingIds = [];
+      this.completingId = null;
+    },
+
+    _hasXpBonus(): boolean {
+      try {
+        const Alpine = (
+          window as unknown as { Alpine: { store: (name: string) => { currentLevel?: number } } }
+        ).Alpine;
+        return (Alpine?.store('xp')?.currentLevel ?? 1) >= 5;
+      } catch {
+        return false;
+      }
+    },
+
+    _rewardsHistoryDays(): number {
+      try {
+        const Alpine = (
+          window as unknown as { Alpine: { store: (name: string) => { historyDays?: number } } }
+        ).Alpine;
+        return (Alpine?.store('rewards') as { historyDays?: number })?.historyDays ?? 7;
+      } catch {
+        return 7;
+      }
+    },
+  };
+}

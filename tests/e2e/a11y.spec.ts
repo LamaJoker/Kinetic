@@ -1,0 +1,239 @@
+/**
+ * tests/e2e/a11y.spec.ts
+ *
+ * Tests d'accessibilité automatisés avec axe-core.
+ * Vérifient les règles WCAG 2.1 AA sur les pages clés.
+ *
+ * Note : axe-core ne détecte qu'environ 30 % des problèmes d'a11y.
+ * Les tests manuels (lecteur d'écran, navigation clavier) restent essentiels.
+ */
+
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+async function setupApp(page: Page, path = '/'): Promise<void> {
+  // Set test override before any app code runs. Bypasses router's IDB
+  // onboarding check. See kinetic.spec.ts gotoApp() for full rationale.
+  await page.addInitScript(() => {
+    (window as Window & { __kineticSkipOnboarding?: boolean }).__kineticSkipOnboarding = true;
+  });
+
+  await page.goto('http://localhost:3000/manifest.json');
+
+  await page.evaluate(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* ignored */
+    }
+  });
+
+  await page.goto(`http://localhost:3000${path}`);
+  await page.waitForFunction(
+    () => {
+      const a = (window as any).Alpine;
+      if (!a?.store) return false;
+      const auth = a.store('auth') as { loading?: boolean } | null;
+      return auth != null && auth.loading === false;
+    },
+    { timeout: 10_000 },
+  );
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('kinetic:auth-ready'));
+  });
+
+  await page.waitForFunction(
+    () => {
+      const el = document.getElementById('app-outlet');
+      return el != null && el.hasChildNodes();
+    },
+    { timeout: 10_000 },
+  );
+}
+
+/**
+ * Lance axe sur la page et fail si des violations bloquantes existent.
+ * On n'exige PAS zéro violation (Tailwind/Alpine en ont quelques-unes inévitables)
+ * mais on bloque sur les WCAG 2A et 2AA critical/serious.
+ */
+async function runAxe(page: Page, name: string): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .disableRules([
+      // Tailwind utility classes peuvent générer des color-contrast borderlines
+      // qu'on traite via Lighthouse plutôt qu'ici.
+      'color-contrast',
+    ])
+    .analyze();
+
+  const critical = results.violations.filter(
+    (v) => v.impact === 'critical' || v.impact === 'serious',
+  );
+
+  if (critical.length > 0) {
+    console.log(`[a11y:${name}] ${critical.length} violation(s) critical/serious :`);
+    for (const v of critical) {
+      console.log(`  - ${v.id} (${v.impact}): ${v.description}`);
+      for (const node of v.nodes.slice(0, 3)) {
+        console.log(`    → ${node.target.join(', ')}`);
+      }
+    }
+  }
+
+  expect(critical).toEqual([]);
+}
+
+test.describe('A11y — Smoke (axe-core)', () => {
+  test('Dashboard /', async ({ page }) => {
+    await setupApp(page, '/');
+    await runAxe(page, 'dashboard');
+  });
+
+  test('Vitalité /vitalite', async ({ page }) => {
+    await setupApp(page, '/vitalite');
+    await runAxe(page, 'vitalite');
+  });
+
+  test('Vitalité avec les cartes Apple Santé (démo)', async ({ page }) => {
+    await setupApp(page, '/onboarding');
+    await page.getByRole('button', { name: 'Voir la démo' }).click();
+    await page.waitForURL('http://localhost:3000/', { timeout: 15_000 });
+    await page.goto('http://localhost:3000/vitalite');
+    await expect(page.getByRole('heading', { name: 'Cœur et récupération' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Activités · 7 jours' })).toBeVisible();
+    await runAxe(page, 'vitalite-sante');
+  });
+
+  test('Profil : section et guide Apple Santé (iPhone simulé)', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as Window & { __kineticTestIosShortcuts?: boolean }).__kineticTestIosShortcuts = true;
+    });
+    await setupApp(page, '/profile');
+    await page.getByRole('button', { name: 'Installer le raccourci' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Installer les raccourcis Santé' }),
+    ).toBeVisible();
+    await runAxe(page, 'profile-sante');
+  });
+
+  test('Mobilité /mobilite', async ({ page }) => {
+    await setupApp(page, '/mobilite');
+    await expect(page.getByRole('navigation', { name: 'Récupération' })).toBeVisible();
+    await runAxe(page, 'mobilite');
+  });
+
+  test('Mobilité : test d’amplitude (protocole, saisie, résultats)', async ({ page }) => {
+    await setupApp(page, '/mobilite?test=knee-to-wall');
+    await expect(page.getByRole('form', { name: 'Noter mon résultat' })).toBeVisible();
+    await runAxe(page, 'mobilite-test');
+  });
+
+  test('Mobilité : lecteur guidé', async ({ page }) => {
+    await setupApp(page, '/mobilite?routine=calme-general&lecture=1');
+    await page.getByRole('button', { name: 'Commencer' }).click();
+    await expect(page.getByRole('dialog', { name: 'Routine en cours' })).toBeVisible();
+    await runAxe(page, 'mobilite-lecteur');
+  });
+
+  test('Profil /profile', async ({ page }) => {
+    await setupApp(page, '/profile');
+    await runAxe(page, 'profile');
+  });
+
+  test('Séances /seances', async ({ page }) => {
+    await setupApp(page, '/seances');
+    await runAxe(page, 'seances');
+  });
+
+  test('Poids corporel /bodyweight', async ({ page }) => {
+    await setupApp(page, '/bodyweight');
+    await runAxe(page, 'bodyweight');
+  });
+
+  test('Mensurations /mensurations', async ({ page }) => {
+    await setupApp(page, '/mensurations');
+    await runAxe(page, 'mensurations');
+    // Boutons − / + nommés par zone, guide « Comment mesurer » ouvert, rappel.
+    const minus = page.getByRole('button', { name: 'Diminuer la taille de 0,5 cm' });
+    await expect(minus).toBeVisible();
+    expect((await minus.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole('button', { name: 'Augmenter la taille de 0,5 cm' })).toBeVisible();
+    // Le nom du champ annonce l'unité (« Taille en cm »).
+    await expect(page.getByLabel('Taille en cm', { exact: true })).toHaveAttribute('step', '0.1');
+    // Aucune mesure ni saisie : − / + inactifs (rien de plausible d'où partir).
+    await expect(minus).toBeDisabled();
+    await page.locator('summary', { hasText: 'Comment mesurer' }).click();
+    await expect(
+      page.getByText('Debout, détendu, ruban à plat sur la peau, horizontal, sans serrer.'),
+    ).toBeVisible();
+    // Sous chaque mesure, où placer le ruban : lu avec le champ (aria-describedby).
+    const neck = page.getByLabel('Cou en cm', { exact: true });
+    await expect(neck).toHaveAccessibleDescription(/Juste sous la pomme d’Adam/);
+    await expect(page.getByRole('group', { name: 'Rappel' })).toBeVisible();
+    // Moins de 2 dates : un message à la place des menus de comparaison.
+    await expect(page.locator('#f-mens-cmp-from')).toBeHidden();
+    await expect(page.getByText('Enregistre des mesures à 2 dates différentes')).toBeVisible();
+    await runAxe(page, 'mensurations-guide');
+  });
+
+  test('Photos de progrès /photos', async ({ page }) => {
+    await setupApp(page, '/photos');
+    await expect(page.getByRole('navigation', { name: 'Corps' })).toBeVisible();
+    await runAxe(page, 'photos');
+  });
+
+  test('Nutrition /nutrition', async ({ page }) => {
+    await setupApp(page, '/nutrition');
+    await runAxe(page, 'nutrition');
+  });
+
+  test('Historique nutrition /nutrition-historique', async ({ page }) => {
+    await setupApp(page, '/nutrition-historique');
+    await runAxe(page, 'nutrition-historique');
+  });
+
+  test('Programme /program', async ({ page }) => {
+    await setupApp(page, '/program');
+    await runAxe(page, 'program');
+  });
+
+  test('Progression /progression', async ({ page }) => {
+    await setupApp(page, '/progression');
+    await runAxe(page, 'progression');
+  });
+
+  test('Skip-link visible au focus', async ({ page }) => {
+    await setupApp(page, '/');
+    // Le router appelle host.focus() via requestIdleCallback après le rendu.
+    // La position dans l'ordre de tabulation varie selon le navigateur : Firefox
+    // reprend parfois depuis l'élément précédemment focalisé (#app-outlet) au lieu
+    // du début du document. On test directement la capacité du skip-link à être
+    // focalisé et à devenir visible, sans dépendre de l'ordre de tabulation.
+    // Pages chargées à la demande : attendre que le routeur ait posé son focus
+    // (#app-outlet, en tâche de fond) pour qu'il ne reprenne pas celui du lien.
+    await page
+      .waitForFunction(() => document.activeElement?.id === 'app-outlet', null, { timeout: 3_000 })
+      .catch(() => undefined);
+    const skipLink = page.locator('a[href="#app-outlet"]');
+    await skipLink.focus();
+    // Après focus, sr-only → focus:not-sr-only le rend visible
+    await expect(skipLink).toBeVisible();
+    const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+    expect(focused).toContain('contenu principal');
+  });
+
+  test('Nav principale a un aria-label', async ({ page }) => {
+    await setupApp(page, '/');
+    const nav = page.locator('nav[aria-label]').first();
+    await expect(nav).toBeVisible();
+    const label = await nav.getAttribute('aria-label');
+    expect(label).toBeTruthy();
+  });
+
+  test('Lien actif a aria-current="page"', async ({ page }) => {
+    await setupApp(page, '/vitalite');
+    const activeLink = page.locator('a[aria-current="page"]');
+    await expect(activeLink.first()).toBeVisible();
+  });
+});

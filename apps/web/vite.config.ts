@@ -1,0 +1,573 @@
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
+import { basename, resolve } from 'path';
+import { readFileSync, readdirSync, writeFileSync } from 'fs';
+
+/**
+ * Remplit les jetons de public/sw.js (copié tel quel par Vite) :
+ *   __SW_BUILD__      version unique du déploiement (nom des caches versionnés) ;
+ *   __SW_EXERCISES__  noms des schémas public/exercises/*.svg, précachés à
+ *                     l'installation pour fonctionner hors ligne.
+ */
+export function injectSwTokens(src: string, version: string, exerciseNames: string[]): string {
+  const names = exerciseNames
+    .filter((n) => /^[a-z0-9-]+$/.test(n))
+    .sort()
+    .join(',');
+  return src.replace(/__SW_BUILD__/g, version).replace(/__SW_EXERCISES__/g, names);
+}
+
+/**
+ * Injects a build-time cache-busting version into dist/sw.js.
+ * public/sw.js is copied verbatim by Vite (not run through Rollup) so we
+ * post-process the output file in closeBundle instead.
+ * Replaces __SW_BUILD__ with a unique timestamp on every production build.
+ */
+function injectSwVersion(): Plugin {
+  const version = `kinetic-v${Date.now()}`;
+  // Dossier de sortie réel (`--outDir`, ex. dist-e2e-friends) : jamais le sw.js d'un autre build.
+  let outDir = resolve(__dirname, 'dist');
+  return {
+    name: 'inject-sw-version',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      const swOut = resolve(outDir, 'sw.js');
+      try {
+        const src = readFileSync(swOut, 'utf8');
+        const names = readdirSync(resolve(__dirname, 'public/exercises'))
+          .filter((f) => f.endsWith('.svg'))
+          .map((f) => f.slice(0, -4));
+        // Minifié (commentaires, espaces) : ~1,6 KiB gzip de moins à chaque installation.
+        const { code } = await transformWithEsbuild(injectSwTokens(src, version, names), 'sw.js', {
+          minify: true,
+          loader: 'js',
+          target: 'es2020',
+        });
+        writeFileSync(swOut, code, 'utf8');
+      } catch {
+        // Not a production build (e.g. vite dev) — silently skip.
+      }
+    },
+  };
+}
+
+/**
+ * Compacte au build le HTML des pages, embarqué dans les chunks JS via `?raw`
+ * (cf. router.ts) : retire les commentaires et l'indentation. Environ 10 KiB
+ * gzip de moins au total. Sûr : les espaces entre balises sont réduits par le
+ * navigateur de toute façon, et le seul <pre> des pages est rempli par x-text.
+ */
+export function compactHtml(source: string): string {
+  // Retrait répété jusqu'à stabilité : un commentaire imbriqué ou reformé par
+  // un premier passage (« <!<!---->-- ») ne peut pas survivre.
+  let html = source;
+  let previous: string;
+  do {
+    previous = html;
+    html = html.replace(/<!--[\s\S]*?-->/g, '');
+  } while (html !== previous);
+  return html.replace(/\n[ \t]+/g, '\n').replace(/\n{2,}/g, '\n');
+}
+
+/** Module qui télécharge un gabarit émis en fichier statique (voir ci-dessous). */
+const PAGE_TEMPLATE_LOADER = resolve(__dirname, 'src/lib/page-template.ts');
+
+/**
+ * Gabarits des pages (`src/pages/*.html?raw`, cf. router.ts) : au build, chacun
+ * est compacté puis émis en fichier statique `static/assets/<page>-<hash>.txt`
+ * au lieu d'une chaîne dans un chunk JS. Le module JS ne contient plus que
+ * l'URL ; le texte est téléchargé à l'affichage (lib/page-template.ts) et mis en
+ * cache par le service worker comme les autres fichiers de /static/.
+ * Extension .txt (text/plain) et non .html : le service worker refuse de mettre
+ * en cache une réponse text/html sous /static/ (repli SPA), et Vercel
+ * (cleanUrls) redirigerait un .html.
+ * Gain : ~70 KiB gzip de HTML sortis du JS (plus à analyser comme du code).
+ */
+export function pageTemplateModule(fileUrlExpression: string): string {
+  return (
+    `import { pageTemplate } from ${JSON.stringify(PAGE_TEMPLATE_LOADER)};\n` +
+    `export default pageTemplate(${fileUrlExpression});\n`
+  );
+}
+
+function compactPageHtml(): Plugin {
+  return {
+    name: 'compact-page-html',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      const [file, query] = id.split('?');
+      if (query !== 'raw' || !file || !/[\\/]src[\\/]pages[\\/][^\\/]+\.html$/.test(file)) {
+        return null;
+      }
+      const ref = this.emitFile({
+        type: 'asset',
+        name: basename(file).replace(/\.html$/, '.txt'),
+        source: compactHtml(readFileSync(file, 'utf8')),
+      });
+      return pageTemplateModule(`import.meta.ROLLUP_FILE_URL_${ref}`);
+    },
+  };
+}
+
+/**
+ * Sous-modules de supabase-js jamais utilisés par Kinetic (Realtime, Storage,
+ * Edge Functions) mais importés et instanciés par createClient() : remplacés
+ * par des coquilles vides (~22 KiB gzip de JS en moins). Voir
+ * src/lib/supabase-stubs/unused.ts pour le détail et comment les réactiver.
+ */
+export const SUPABASE_UNUSED_STUBS: Record<string, string> = {
+  '@supabase/realtime-js': resolve(__dirname, 'src/lib/supabase-stubs/realtime.ts'),
+  '@supabase/storage-js': resolve(__dirname, 'src/lib/supabase-stubs/storage.ts'),
+  '@supabase/functions-js': resolve(__dirname, 'src/lib/supabase-stubs/functions.ts'),
+};
+
+/**
+ * Même principe à l'intérieur de `@supabase/auth-js` : l'API d'administration
+ * (clé service_role, jamais côté client), WebAuthn (MFA, passkeys) et la
+ * connexion Web3 ne servent pas à Kinetic (lien magique + OAuth uniquement) mais
+ * sont instanciées par GoTrueClient. Imports relatifs → plugin resolveId.
+ */
+export const SUPABASE_AUTH_UNUSED_STUBS: Record<string, string> = {
+  './GoTrueAdminApi': resolve(__dirname, 'src/lib/supabase-stubs/auth-admin.ts'),
+  './lib/webauthn': resolve(__dirname, 'src/lib/supabase-stubs/auth-webauthn.ts'),
+  './lib/web3/ethereum': resolve(__dirname, 'src/lib/supabase-stubs/auth-web3.ts'),
+};
+
+/**
+ * Méthodes de GoTrueClient (`supabase.auth`) jamais appelées par Kinetic, qui
+ * ne se connecte que par lien magique (signInWithOtp + exchangeCodeForSession)
+ * ou OAuth (signInWithOAuth) : mot de passe, inscription, MFA, passkeys, SSO,
+ * Web3, serveur OAuth, liaison d'identités, vérification locale des JWT…
+ * Une classe n'est pas élaguée par Rollup : au build, le corps de chacune est
+ * remplacé par une erreur explicite (~6 KiB gzip de moins), et les fonctions
+ * d'aide qu'elles seules utilisaient disparaissent avec. Le nom reste : les
+ * `this._verify.bind(this)` du constructeur fonctionnent toujours.
+ * Pour en réactiver une : la retirer de cette liste.
+ * tests/unit/supabase-auth-stubs.test.ts vérifie que Kinetic ne les appelle pas.
+ */
+export const GOTRUE_UNUSED_METHODS = [
+  // Connexions non proposées
+  'signUp',
+  'signInAnonymously',
+  'signInWithPassword',
+  'signInWithIdToken',
+  'signInWithSSO',
+  'signInWithWeb3',
+  'signInWithEthereum',
+  'signInWithSolana',
+  'signInWithPasskey',
+  'registerPasskey',
+  'verifyOtp',
+  'resend',
+  'resetPasswordForEmail',
+  'reauthenticate',
+  '_reauthenticate',
+  'updateUser',
+  '_updateUser',
+  // Liaison d'identités
+  'getUserIdentities',
+  'linkIdentity',
+  'linkIdentityOAuth',
+  'linkIdentityIdToken',
+  'unlinkIdentity',
+  // Vérification locale des JWT (getClaims)
+  'getClaims',
+  'fetchJwk',
+  // auth.mfa
+  '_enroll',
+  '_challenge',
+  '_verify',
+  '_unenroll',
+  '_challengeAndVerify',
+  '_listFactors',
+  '_getAuthenticatorAssuranceLevel',
+  // auth.oauth (Kinetic n'est pas un serveur OAuth)
+  '_getAuthorizationDetails',
+  '_approveAuthorization',
+  '_denyAuthorization',
+  '_listOAuthGrants',
+  '_revokeOAuthGrant',
+  // auth.passkey
+  '_startPasskeyRegistration',
+  '_verifyPasskeyRegistration',
+  '_startPasskeyAuthentication',
+  '_verifyPasskeyAuthentication',
+  '_listPasskeys',
+  '_updatePasskey',
+  '_deletePasskey',
+] as const;
+
+/** Nœud ESTree tel que le rend `parseAst` (positions `start` / `end` dans le source). */
+interface AstNode {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return typeof value === 'object' && value !== null && typeof (value as AstNode).type === 'string';
+}
+
+/**
+ * Remplace le corps des méthodes de classe nommées `names` par
+ * `{ throw new Error(…) }`. `missing` liste celles qui n'ont pas été trouvées
+ * (nouvelle version de la bibliothèque : le build échoue plutôt que d'élaguer
+ * en aveugle).
+ */
+export function stubClassMethods(
+  code: string,
+  ast: unknown,
+  names: readonly string[],
+  label: string,
+): { code: string; missing: string[] } {
+  const wanted = new Set(names);
+  const bodies: { name: string; start: number; end: number }[] = [];
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (!isAstNode(node)) return;
+    const key = node['key'];
+    const value = node['value'];
+    if (
+      node.type === 'MethodDefinition' &&
+      node['kind'] === 'method' &&
+      isAstNode(key) &&
+      key.type === 'Identifier' &&
+      typeof key['name'] === 'string' &&
+      wanted.has(key['name']) &&
+      isAstNode(value) &&
+      isAstNode(value['body'])
+    ) {
+      const body = value['body'];
+      bodies.push({ name: key['name'], start: body.start, end: body.end });
+      return;
+    }
+    for (const [k, child] of Object.entries(node)) {
+      if (k !== 'type' && typeof child === 'object') visit(child);
+    }
+  };
+  visit(ast);
+  let out = code;
+  for (const b of [...bodies].sort((x, y) => y.start - x.start)) {
+    const message = JSON.stringify(`${label}.${b.name} n'est pas inclus dans Kinetic`);
+    out = `${out.slice(0, b.start)}{ throw new Error(${message}); }${out.slice(b.end)}`;
+  }
+  const found = new Set(bodies.map((b) => b.name));
+  return { code: out, missing: names.filter((n) => !found.has(n)) };
+}
+
+function stubUnusedSupabaseAuth(): Plugin {
+  return {
+    name: 'stub-unused-supabase-auth',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (!importer || !/[\\/]@supabase[\\/]auth-js[\\/]/.test(importer)) return null;
+      return SUPABASE_AUTH_UNUSED_STUBS[source.replace(/\.js$/, '')] ?? null;
+    },
+    transform(code, id) {
+      if (!/[\\/]@supabase[\\/]auth-js[\\/]dist[\\/]module[\\/]GoTrueClient\.js$/.test(id)) {
+        return null;
+      }
+      const result = stubClassMethods(code, this.parse(code), GOTRUE_UNUSED_METHODS, 'auth');
+      if (result.missing.length > 0) {
+        this.error(
+          `GoTrueClient : méthodes introuvables (${result.missing.join(', ')}). ` +
+            'Mettre à jour GOTRUE_UNUSED_METHODS (vite.config.ts).',
+        );
+      }
+      return { code: result.code, map: null };
+    },
+  };
+}
+
+/**
+ * Plugins Capacitor appelés uniquement dans l'app native (derrière
+ * `Capacitor.isNativePlatform()`) : leur implémentation web (`./web` importé
+ * par `dist/esm/index.js`) n'est jamais chargée sur téléphone, ni appelée sur
+ * le web. Remplacée au build par des classes vides (src/lib/capacitor-stubs/web.ts).
+ * Ne PAS y ajouter un plugin utilisé sur le web (ex. @capacitor/browser).
+ */
+export const CAPACITOR_NATIVE_ONLY_PLUGINS = [
+  '@capacitor/camera',
+  '@capacitor/filesystem',
+  '@capacitor/share',
+  '@capacitor/haptics',
+  '@capacitor/splash-screen',
+  '@capacitor/app',
+  '@capacitor/local-notifications',
+  '@capacitor-mlkit/barcode-scanning', // Android seulement (lib/barcode-camera.ts)
+] as const;
+const CAPACITOR_WEB_STUB = resolve(__dirname, 'src/lib/capacitor-stubs/web.ts');
+
+/** Chemin du remplaçant pour `source` importé par `importer`, sinon null. */
+export function capacitorWebStub(source: string, importer: string | undefined): string | null {
+  if (source !== './web' || !importer) return null;
+  const match = importer.match(/[\\/](@[a-z-]+)[\\/]([a-z-]+)[\\/]dist[\\/]esm[\\/]index\.js$/);
+  const plugin = match ? `${match[1]}/${match[2]}` : '';
+  return (CAPACITOR_NATIVE_ONLY_PLUGINS as readonly string[]).includes(plugin)
+    ? CAPACITOR_WEB_STUB
+    : null;
+}
+
+function stubNativeOnlyCapacitorWeb(): Plugin {
+  return {
+    name: 'stub-native-only-capacitor-web',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      return capacitorWebStub(source, importer);
+    },
+  };
+}
+
+/**
+ * Modules sortis des chunks partagés chargés au démarrage (kinetic-core,
+ * lib-training) : chacun dans son propre chunk, chargé seulement avec les pages
+ * qui l'importent. (Un module simplement non assigné serait aspiré dans le chunk
+ * de son importeur, le barrel index.ts de kinetic-core.) À compléter pour toute donnée ou logique qui ne sert pas au
+ * premier écran (voir docs dans scripts/check-bundle-size.mjs).
+ */
+export const LAZY_CORE_MODULES = [
+  'domain/glossary.domain', // glossaire (page Glossaire, bulles ⓘ)
+  'domain/exercise-cues.domain', // consignes d'exécution (Séances)
+  // programmes 5/3/1, etc. (page Programmes). Ses appels au niveau du module sont
+  // annotés @__PURE__ : sinon Rollup le croit à effets de bord et l'importe partout.
+  'domain/programs-catalog.domain',
+  'domain/training-calendar.domain', // calendrier du mois (Séances › Historique)
+  'domain/muscle-map.domain', // carte des muscles (Progression, aperçu accueil)
+  'domain/session-share-card.domain', // carte « Partager en image » (Séances)
+  'domain/superset.domain', // supersets (Séances, éditeur de modèles)
+  'domain/exercise-measure.domain', // exercices chronométrés / distance (Séances, Records)
+  'domain/week-plan.domain', // semaine qui s'adapte (Programme, accueil si programme suivi)
+  'domain/strength-goals.domain', // objectifs de force (Progression, accueil, Séances)
+  'domain/plateau.domain', // alerte de stagnation (Séances, Progression)
+  'domain/template-progress.domain', // évolution d'un modèle (Séances › Historique)
+  'domain/strength-tools.domain', // calculateurs 1RM / % / RPE (page Outils)
+  'domain/period-compare.domain', // comparer deux périodes (Progression)
+  'domain/wellness.domain', // forme du jour, eau (accueil, Récupération, Séances)
+  'domain/muscle-fatigue.domain', // fatigue par muscle (carte des muscles, accueil)
+  'domain/nutrition-library.domain', // récents, favoris, recettes, protéines par repas (Nutrition)
+  'domain/body-composition.domain', // masse grasse estimée, comparateur photos (Corps)
+  'domain/pdf-writer.domain', // générateur PDF minimal (bilan PDF, Profil / Bilan)
+  'domain/progress-report.domain', // bilan de progression en PDF (Profil / Bilan)
+  'domain/challenges.domain', // défis hebdo / mensuels (Succès, accueil)
+  'domain/recap.domain', // bilan du mois / de l'année (page Bilan)
+  'domain/interval-timer.domain', // minuteurs HIIT (page Minuteurs)
+  'domain/gym-mode.domain', // mode salle grand format (Séances)
+  'domain/past-session.domain', // séance passée ajoutée / déplacée (Séances)
+  'domain/exercise-history.domain', // « Précédent » et feuille Historique (Séances)
+  'domain/exercise-target.domain', // objectifs d'exercice en séance (Séances)
+  'domain/session-history.domain', // historique par mois / par modèle, filtres (Séances)
+  'domain/first-run-tour.domain', // visite de première utilisation (accueil, à la demande)
+  'domain/release-notes.domain', // nouveautés après une mise à jour (accueil, à la demande)
+  'domain/mobility.domain', // Récup › Mobilité : échauffements, amplitude, souplesse
+  'domain/health-import.domain', // Apple Santé via Raccourcis (iPhone, import par lien)
+  // coach transversal : constats croisés, synthèse, adaptation de séance (Séances, accueil, Récupération)
+  'domain/coach.domain',
+  // règles de fusion de la synchro (premier conflit, réconciliation : lib/sync-merge.ts)
+  'sync/domain-merge',
+  'sync/merge-strategies',
+];
+/**
+ * Petits modules à la demande rangés dans le lot d'un module de LAZY_CORE_MODULES
+ * (module → module hôte) : pas de lot de plus à nommer dans le JS de démarrage.
+ */
+export const LAZY_CORE_COMPANIONS: Record<string, string> = {
+  // textes, étiquettes et lexique interdit du coach — avec son moteur
+  'domain/coach-text.domain': 'domain/coach.domain',
+  // exercices de mes modèles en tête (Records, Progression, Séances) — avec l'historique
+  'domain/template-exercises.domain': 'domain/session-history.domain',
+  // portions usuelles des aliments (« 1 tranche · 35 g ») — avec la bibliothèque Nutrition
+  'domain/food-portions.domain': 'domain/nutrition-library.domain',
+  // historique des journaux, croisement avec le poids, maintenance estimée — avec la bibliothèque
+  'domain/nutrition-history.domain': 'domain/nutrition-library.domain',
+  // stagnation du poids et nouvel objectif calorique (Nutrition)
+  'domain/energy-calibration.domain': 'domain/nutrition-library.domain',
+  // jour affiché par la page Nutrition (hier, jours passés, repas prévus) — avec la bibliothèque
+  'domain/nutrition-day.domain': 'domain/nutrition-library.domain',
+  // historique détaillé des mensurations (par date, par mesure) — avec la masse grasse (Corps)
+  'domain/measurement-history.domain': 'domain/body-composition.domain',
+  // tendance du poids (badge kg/sem de Poids, courbe lissée et maintenance de la nutrition)
+  'domain/body-trend.domain': 'domain/body-composition.domain',
+  // types de photo, regroupement pose par pose, date EXIF des photos ajoutées (Photos)
+  'domain/progress-photos.domain': 'domain/body-composition.domain',
+  // montée en charge (charge proposée, « Pourquoi ce poids ? ») — avec les objectifs (Séances)
+  'domain/load-progression.domain': 'domain/exercise-target.domain',
+  // contenu de Mobilité (mouvements, routines, tests, sources) — avec sa logique
+  'domain/mobility-library.domain': 'domain/mobility.domain',
+  // tests d'amplitude suivis, programmes sur plusieurs semaines, minutes par muscle
+  'domain/mobility-tests.domain': 'domain/mobility.domain',
+  'domain/inclinometer.domain': 'domain/mobility.domain', // mesure d'angle au téléphone
+  // muscle principal / secondaires (Mes exercices), rubriques du choix d'exercice (Séances)
+  'domain/exercise-muscles.domain': 'domain/muscle-map.domain',
+  // mesures de la montre sur une séance (Apple Santé) — avec l'historique (Séances)
+  'domain/health-session.domain': 'domain/session-history.domain',
+  // Health Connect élargi (Android : pesées, activités, cœur) — avec l'import Santé commun
+  'domain/hc-import.domain': 'domain/health-import.domain',
+  // API Personal Garmin (réponses → charge commune) — avec l'import Santé commun
+  'domain/garmin-import.domain': 'domain/health-import.domain',
+};
+
+/** Modules de lib/ importés au démarrage ET par un lot à la demande (voir manualChunks). */
+/**
+ * Amis : tout dans UN lot à la demande (« lib-friends ») — pages, publication, section du
+ * Profil, client RPC, résumés et QR. Un seul fichier de plus à précharger, au lieu de six
+ * noms de lots listés dans le JS de démarrage. Aucun de ces modules n'importe statiquement
+ * le routeur (sinon il quitterait le lot de démarrage) : navigation par import().
+ */
+export const FRIENDS_MODULES = [
+  'apps/web/src/lib/friends/',
+  'apps/web/src/components/friends-sharing',
+  'apps/web/src/pages/friends.page',
+  'apps/web/src/pages/friend.page',
+  'packages/adapter-web/src/supabase/FriendsRemote',
+  'packages/core/src/domain/social-share.domain',
+  'packages/core/src/domain/qr.domain',
+];
+export const STARTUP_SHARED_LIBS = [
+  'apps/web/src/lib/schema-version',
+  'apps/web/src/lib/write-journal',
+];
+export const LAZY_TRAINING_MODULES = [
+  'training/import', // import Strong / Hevy (Profil)
+  'training/export', // export CSV / JSON (Profil, sauvegarde auto)
+];
+
+/** Version de l'app (apps/web/package.json) : « Nouveautés » après une mise à jour. */
+const APP_VERSION = (
+  JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }
+).version;
+
+export default defineConfig({
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
+  },
+  plugins: [
+    compactPageHtml(),
+    stubUnusedSupabaseAuth(),
+    stubNativeOnlyCapacitorWeb(),
+    injectSwVersion(),
+  ],
+
+  resolve: {
+    alias: {
+      // Use the CSP-safe Alpine build at runtime (removes 'unsafe-eval' from CSP).
+      // TypeScript still resolves types from 'alpinejs' (kept in devDependencies).
+      alpinejs: '@alpinejs/csp',
+      '@kinetic/core': resolve(__dirname, '../../packages/core/src/index.ts'),
+      '@kinetic/adapters-web': resolve(__dirname, '../../packages/adapter-web/src/index.ts'),
+      ...SUPABASE_UNUSED_STUBS,
+    },
+  },
+
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: false,
+    minify: 'esbuild',
+    cssMinify: true,
+    cssCodeSplit: true,
+    reportCompressedSize: true,
+    chunkSizeWarningLimit: 250, // KiB — warning si un chunk dépasse
+
+    rollupOptions: {
+      input: { main: resolve(__dirname, 'index.html') },
+      output: {
+        manualChunks(id) {
+          // Vendors séparés pour caching long
+          if (id.includes('node_modules')) {
+            if (id.includes('alpinejs') || id.includes('@alpinejs')) return 'alpine';
+            if (id.includes('@supabase/supabase-js')) return 'supabase';
+            if (id.includes('idb-keyval')) return 'idb';
+            // Seulement le cœur Capacitor : les implémentations web des plugins
+            // (`web.js`, importées à la demande par registerPlugin) et les plugins
+            // chargés par import() restent des chunks séparés, hors démarrage.
+            if (/@capacitor[\\/](core|synapse)[\\/]/.test(id)) return 'capacitor';
+            if (id.includes('@capacitor') || id.includes('@capgo')) return undefined;
+            return 'vendor';
+          }
+          if (FRIENDS_MODULES.some((m) => id.includes(m))) return 'lib-friends';
+          // Domain layer (packages/core) — pure logic, peut être caché agressivement
+          // Sauf les données et la logique propres à des écrans rares (LAZY_CORE_MODULES).
+          if (id.includes('packages/core/')) {
+            const companion = Object.keys(LAZY_CORE_COMPANIONS).find((m) => id.includes(m));
+            const lazy = companion
+              ? LAZY_CORE_COMPANIONS[companion]
+              : LAZY_CORE_MODULES.find((m) => id.includes(m));
+            return lazy ? `core-${lazy.split('/').pop()!.replace('.domain', '')}` : 'kinetic-core';
+          }
+          // Adapters (packages/adapter-web)
+          // Moteur de synchro et migration locale : chargés à la demande (après le
+          // premier rendu / au premier lancement), hors du bundle de démarrage.
+          if (id.includes('packages/adapter-web/src/sync/engine')) return 'kinetic-sync-engine';
+          // Repli sur l'ancienne base (panne de la base du compte) : même lot, à la demande.
+          if (
+            id.includes('packages/adapter-web/src/sync/legacy-migration') ||
+            id.includes('packages/adapter-web/src/sync/fallback-storage')
+          ) {
+            return 'kinetic-sync-migration';
+          }
+          if (id.includes('packages/adapter-web/')) return 'kinetic-adapters';
+          // Stores Alpine — partagés entre toutes les pages
+          if (id.includes('apps/web/src/stores/')) return 'stores';
+          // Libs utilitaires
+          // Petits modules partagés entre le démarrage (migrations, lecture des séances)
+          // et des lots à la demande (export, sauvegarde) : rangés avec le démarrage.
+          // Sinon Rollup les met dans le lot à la demande, alors chargé au démarrage.
+          if (STARTUP_SHARED_LIBS.some((m) => id.includes(m))) return 'lib-training';
+          if (id.includes('apps/web/src/lib/training/')) {
+            const lazy = LAZY_TRAINING_MODULES.find((m) => id.includes(m));
+            return lazy ? `lib-training-${lazy.split('/').pop()!}` : 'lib-training';
+          }
+          if (id.includes('apps/web/src/lib/user/')) return 'lib-user';
+          // Pages secondaires (programmes, photos) — déchargent main de ~30 KB
+          if (id.includes('apps/web/src/pages/programs.page')) return 'page-programs';
+          if (id.includes('apps/web/src/pages/photos.page')) return 'page-photos';
+          if (id.includes('apps/web/src/pages/achievements.page')) return 'page-achievements';
+          if (id.includes('apps/web/src/pages/plates.page')) return 'page-plates';
+          // Photos lib : dépendances DOM lourdes (canvas), seulement utiles sur /photos
+          if (id.includes('apps/web/src/lib/photos.ts')) return 'lib-photos';
+          // Error reporter : non critique, peut être chargé séparément
+          if (id.includes('apps/web/src/lib/error-reporter.ts')) return 'lib-error-reporter';
+        },
+        assetFileNames: 'static/assets/[name]-[hash][extname]',
+        chunkFileNames: 'static/chunks/[name]-[hash].js',
+        entryFileNames: 'static/[name]-[hash].js',
+      },
+    },
+  },
+
+  server: {
+    port: 3000,
+  },
+
+  preview: {
+    port: 4173,
+    headers: { 'Cache-Control': 'no-store' },
+  },
+
+  optimizeDeps: {
+    include: ['@alpinejs/csp', 'idb-keyval'],
+  },
+
+  esbuild: {
+    // console.error + console.warn kept in prod: vital for diagnosing APK bugs
+    // without DevTools. The global handler in main.ts also persists them to
+    // localStorage so errors surface even on device.
+    // console.log/debug/info/trace: marked pure so esbuild drops them as
+    // side-effect-free dead code (their return values are always unused).
+    pure:
+      process.env['NODE_ENV'] === 'production'
+        ? ['console.log', 'console.debug', 'console.info', 'console.trace']
+        : [],
+    drop: process.env['NODE_ENV'] === 'production' ? ['debugger'] : [],
+    legalComments: 'none',
+  },
+});

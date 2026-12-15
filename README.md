@@ -1,0 +1,105 @@
+# ⚡ Kinetic
+
+> Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
+
+[![Version](https://img.shields.io/badge/version-9.44.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
+[![Licence](https://img.shields.io/badge/licence-MIT-blue)](#-licence)
+
+**Kinetic** est une application mobile pour **Android et iPhone** qui suit tout ce qui fait
+progresser à la salle : les séances et la montée en charge, l'alimentation, le poids et les
+mensurations, le sommeil et la récupération mesurés par la montre.
+
+Son coach croise ces données pour dire, chaque jour, si la séance prévue tient toujours. Il
+explique chacun de ses conseils et ne pose jamais de diagnostic.
+
+Gratuite, sans publicité, utilisable hors ligne.
+
+## 👀 Aperçu
+
+|                                                 Accueil                                                 |                                                        Séances                                                        |                                                        Nutrition                                                         |                                                       Coach : lecture croisée                                                       |
+| :-----------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/01-accueil.jpg" width="200" alt="Accueil : séance du jour et forme du jour"> | <img src="docs/screenshots/02-seances.jpg" width="200" alt="Séances : 7 derniers jours, reprendre, modèles, générer"> | <img src="docs/screenshots/03-nutrition.jpg" width="200" alt="Nutrition : anneaux calories et macros, ajouter un repas"> | <img src="docs/screenshots/04-lecture-croisee.jpg" width="200" alt="Récupération : forme sur 30 jours et lecture croisée du coach"> |
+
+|                                           Progression                                            |                                         Poids corporel                                         |                                         Fil des amis                                          |
+| :----------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/05-progression.jpg" width="200" alt="Courbe e1RM par type de séance"> | <img src="docs/screenshots/06-corps.jpg" width="200" alt="Poids actuel, tendance et objectif"> | <img src="docs/screenshots/07-amis.jpg" width="200" alt="Amis : records et séances des amis"> |
+
+## ✨ Ce que fait Kinetic
+
+### 🏋️ Entraînement
+
+- Modèles de séances, séance libre ou générée, échauffement ciblé, minuteur de repos, mode salle.
+- Montée en charge expliquée (« Pourquoi ce poids »), calculée sur la dernière séance du même modèle.
+- Records, plateaux détectés, techniques d'intensification (séries dégressives, rest-pause).
+- Évolution de chaque modèle dans le temps, muscles principaux et secondaires.
+
+### 🧠 Coach transversal
+
+- Croise charges, sommeil, fréquence cardiaque au repos, VFC, ressenti, nutrition et poids.
+- N'adapte la séance que si plusieurs signaux convergent : charges gardées, RPE −1, une série de moins.
+- « Pourquoi ? » distingue la **mesure**, la **déclaration** et l'**interprétation**, avec leur source et leur fiabilité.
+
+### 🥗 Nutrition
+
+- Journal par repas, anneaux calories et macros, scanner de code-barres.
+- Base d'aliments en français, valeurs crues **et cuites** pour les viandes et poissons, portions usuelles.
+- Favoris rangés par repas : l'huile du dîner n'encombre pas le petit-déjeuner.
+- Objectif recalculé quand le poids stagne, en perte comme en prise.
+
+### 📏 Corps
+
+- Poids et tendance lissée, objectif, photos de progression.
+- Mensurations, avec pour chaque mesure l'endroit exact où placer le ruban.
+
+### 🌙 Récupération et mobilité
+
+- Routine du jour, mobilité guidée avec schémas animés.
+- Tests de mobilité mesurés en degrés avec le téléphone.
+- Forme sur 30 jours ; valeurs de la montre comparées à ta référence sur 4 semaines.
+
+### 🤝 Amis
+
+- Invitation par code ou QR, fil des séances et des records, encouragements.
+- Rien n'est partagé par défaut.
+
+## ⌚ Santé et montres connectées
+
+| Plateforme  | Source                       | Données                                                      |
+| ----------- | ---------------------------- | ------------------------------------------------------------ |
+| **Android** | Health Connect               | Pas, sommeil par phases, FC au repos, VFC, pesées, activités |
+| **iPhone**  | Apple Santé (via Raccourcis) | Pas, sommeil, FC au repos, VFC, poids et masse grasse        |
+| **Garmin**  | Health Connect ou API Garmin | Body Battery, stress, VFC                                    |
+
+Les données importées alimentent la récupération, les séances et les pesées. Une saisie faite à
+la main n'est jamais écrasée.
+
+## 🔒 Vie privée
+
+- Tes données restent d'abord sur ton téléphone ; la synchronisation entre appareils est optionnelle.
+- Avec un compte, chaque utilisateur n'accède qu'à ses propres données.
+- La clé de ton compte Garmin ne quitte jamais l'appareil.
+- Rien n'est partagé avec tes amis sans ton accord.
+
+## 🎬 Essayer en un instant
+
+Au premier lancement, choisis **Voir la démo** : Kinetic se remplit avec huit semaines
+d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface depuis le profil.
+
+## 🛠️ Sous le capot
+
+| Domaine     | Choix                                                          |
+| ----------- | -------------------------------------------------------------- |
+| Application | Capacitor 8 : une base de code pour l'app Android et l'app iOS |
+| Interface   | Alpine.js, Tailwind CSS, TypeScript                            |
+| Données     | Stockage local en premier, synchronisation Supabase en option  |
+| Qualité     | Plus de 4 500 tests automatisés, accessibilité contrôlée       |
+
+Le fonctionnement détaillé de chaque fonction est décrit dans [`PRODUCT.md`](PRODUCT.md), et
+l'historique des versions dans [`ROADMAP.md`](ROADMAP.md).
+
+## 📄 Licence
+
+MIT — © 2026 Kinetic

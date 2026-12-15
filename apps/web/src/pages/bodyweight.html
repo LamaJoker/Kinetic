@@ -1,0 +1,558 @@
+<div x-data="bodyweight" x-init="init()" class="max-w-md mx-auto px-4 pt-8 pb-8">
+  <!-- En-tête -->
+  <div class="k-nav">
+    <h1 data-large-title class="font-display font-bold text-white">Poids corporel</h1>
+    <!-- Tendance lissée (pente des pesées des 14 derniers jours, comme l'historique nutrition) -->
+    <div
+      x-show="trend7 !== null"
+      class="k-badge bg-kinetic-surface gap-1 px-2.5 py-1"
+      :class="toneClass(trend7)"
+    >
+      <span class="sr-only">Tendance :</span>
+      <svg
+        class="w-3.5 h-3.5 transition-transform duration-300"
+        :class="arrowClass(trend7)"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M5 12h14M13 6l6 6-6 6"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span x-text="trendText"></span>
+    </div>
+  </div>
+
+  <!-- Sous-navigation de l'onglet Corps (même bloc dans mensurations.html et photos.html) -->
+  <nav aria-label="Corps" class="k-seg k-seg-nav mb-4">
+    <a href="/bodyweight" class="k-seg-item on" aria-current="page">Poids</a>
+    <a href="/mensurations" class="k-seg-item">Mensurations</a>
+    <a href="/photos" class="k-seg-item">Photos</a>
+  </nav>
+
+  <!-- Période : pilote la courbe, les statistiques et l'historique -->
+  <div x-show="entries.length > 0" class="k-seg mb-4" role="group" aria-label="Période affichée">
+    <template
+      x-for="p in [{v:30,l:'30 j'},{v:90,l:'90 j'},{v:365,l:'1 an'},{v:9999,l:'Tout'}]"
+      :key="p.v"
+    >
+      <button
+        type="button"
+        @click="period = p.v"
+        class="k-seg-item"
+        :aria-pressed="period === p.v ? 'true' : 'false'"
+        x-text="p.l"
+      ></button>
+    </template>
+  </div>
+
+  <!-- Hero : poids actuel, évolution, objectif -->
+  <section x-show="entries.length > 0" class="k-hero k-enter mb-3">
+    <div class="flex items-start justify-between gap-4">
+      <div class="min-w-0">
+        <p class="text-sm font-medium text-gray-400">Poids actuel</p>
+        <p class="k-stat text-[3.75rem] tracking-tight mt-2">
+          <span x-text="$num.loc((latest ? latest.weight : 0).toFixed(1))" x-count></span
+          ><span class="k-unit">kg</span>
+        </p>
+        <p
+          x-show="latest && latest.bodyFatPct"
+          class="text-sm text-gray-400 mt-2 tabular-nums"
+          x-text="bodyFatLabel"
+        ></p>
+      </div>
+
+      <!-- Anneau de progression vers l'objectif -->
+      <template x-if="hasGoal">
+        <div
+          class="k-ring-box w-[5.5rem] h-[5.5rem] mt-1"
+          :class="goalProgress >= 100 ? 'text-kinetic-teal' : 'text-kinetic-neon'"
+          role="progressbar"
+          aria-label="Progression vers l'objectif"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="$num.round($num.min(100, goalProgress))"
+        >
+          <svg class="k-ring" viewBox="0 0 36 36" aria-hidden="true" style="--k-ring-w: 3.6">
+            <circle class="k-ring-track" cx="18" cy="18" r="15.5" pathLength="100" />
+            <circle
+              class="k-ring-value"
+              cx="18"
+              cy="18"
+              r="15.5"
+              pathLength="100"
+              :style="goalRingStyle"
+            />
+          </svg>
+          <span class="k-stat text-lg text-white" x-show="goalProgress < 100"
+            ><span x-text="$num.round(goalProgress)"></span><span class="k-unit">%</span></span
+          >
+          <svg
+            x-show="goalProgress >= 100"
+            class="w-7 h-7"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </div>
+      </template>
+    </div>
+
+    <!-- Évolution sur la période -->
+    <div x-show="earliest" class="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <span
+        class="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-sm font-semibold tabular-nums"
+        :class="deltaChipClass(delta)"
+      >
+        <svg
+          class="w-3.5 h-3.5 transition-transform duration-300"
+          :class="arrowClass(delta)"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M5 12h14M13 6l6 6-6 6"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span x-text="delta !== null ? signed(delta) + ' kg' : '—'"></span>
+      </span>
+      <span
+        class="text-sm text-gray-400"
+        x-text="'depuis le ' + (earliest && earliest.date ? formatDate(earliest.date) : '—')"
+      ></span>
+    </div>
+
+    <!-- Objectif -->
+    <template x-if="goalWeight > 0">
+      <div
+        class="mt-4 pt-3.5 border-t border-[color:var(--separator)] flex items-baseline justify-between gap-3 text-sm"
+      >
+        <span class="text-white">
+          Objectif
+          <span class="text-gray-400 tabular-nums" x-text="$num.loc(goalWeight + ' kg')"></span>
+        </span>
+        <span
+          x-show="hasGoal && goalProgress >= 100"
+          class="font-semibold text-kinetic-teal"
+          x-text="goalText"
+        ></span>
+        <span x-show="goalIssue" class="font-semibold text-kinetic-gold"
+          >Peu plausible : à corriger dans Nouvelle pesée</span
+        >
+        <span
+          x-show="latest && hasGoal && goalProgress < 100"
+          class="text-gray-400 tabular-nums"
+          x-text="goalText"
+        ></span>
+      </div>
+    </template>
+  </section>
+
+  <!-- Saisie en un geste : amène le champ Poids à l'écran, clavier ouvert -->
+  <button x-show="entries.length > 0" type="button" class="k-btn-2 mb-3" @click="startEntry()">
+    + Pesée
+  </button>
+
+  <!-- Période sans pesée : pas de « depuis le — » ni de courbe vide -->
+  <div x-show="periodEmpty" class="k-empty mb-3">
+    <p x-text="periodEmptyText"></p>
+    <button type="button" class="k-link inline-flex min-h-11 items-center" @click="showAllPeriod()">
+      Tout afficher
+    </button>
+  </div>
+
+  <!-- Statistiques de la période -->
+  <div x-show="filteredEntries.length > 0" class="grid grid-cols-3 gap-2 mb-3 k-stagger">
+    <div class="k-card py-3 px-3 text-center">
+      <p class="text-xs font-medium text-gray-400">Min</p>
+      <p
+        class="k-stat text-[1.5rem] mt-1"
+        x-text="$num.loc(minWeight !== null ? minWeight.toFixed(1) : '—')"
+        x-count
+      ></p>
+    </div>
+    <div class="k-card py-3 px-3 text-center">
+      <p class="text-xs font-medium text-gray-400">Moyenne</p>
+      <p
+        class="k-stat text-[1.5rem] mt-1"
+        x-text="$num.loc(avgWeight !== null ? avgWeight.toFixed(1) : '—')"
+        x-count
+      ></p>
+    </div>
+    <div class="k-card py-3 px-3 text-center">
+      <p class="text-xs font-medium text-gray-400">Max</p>
+      <p
+        class="k-stat text-[1.5rem] mt-1"
+        x-text="$num.loc(maxWeight !== null ? maxWeight.toFixed(1) : '—')"
+        x-count
+      ></p>
+    </div>
+  </div>
+
+  <!-- Graphique -->
+  <div x-show="filteredEntries.length >= 2" class="k-card mb-8">
+    <div class="flex items-baseline justify-between mb-3">
+      <h2 class="k-card-title">Courbe de poids</h2>
+      <span class="text-xs text-gray-400">kg</span>
+    </div>
+    <div class="k-scrub" x-scrub="chartScrub()">
+      <div x-svg="chartSvg()" class="w-full"></div>
+    </div>
+    <a href="/nutrition-historique" class="k-link inline-flex min-h-11 items-center"
+      >Croiser avec la nutrition</a
+    >
+  </div>
+
+  <!-- Masse grasse estimée (US Navy), en une ligne : le détail est dans Mensurations -->
+  <section
+    x-data="bodyFatCard"
+    x-on:k-body-changed.window="refresh()"
+    x-show="loaded"
+    class="k-card k-enter mb-8"
+    aria-labelledby="bf-title"
+  >
+    <h2 id="bf-title" class="k-card-title">Masse grasse estimée</h2>
+    <template x-if="hasEstimate">
+      <div>
+        <p class="flex flex-wrap items-center gap-x-2 text-sm text-gray-400">
+          <span class="text-white tabular-nums" x-text="compactText"></span>
+          <a
+            x-show="linkMeasures"
+            href="/mensurations"
+            aria-label="Voir le détail de la masse grasse"
+            class="k-link inline-flex min-h-11 items-center"
+            >Voir le détail</a
+          >
+        </p>
+        <p x-show="issue" class="text-sm text-kinetic-gold text-pretty mt-1" x-text="issue"></p>
+      </div>
+    </template>
+    <template x-if="!hasEstimate">
+      <div class="mt-2">
+        <p class="text-sm text-gray-400 text-pretty" x-text="missingText"></p>
+        <a x-show="needsProfile" href="/onboarding" class="k-link inline-flex min-h-11 items-center"
+          >Renseigner mon profil</a
+        >
+        <a
+          x-show="!needsProfile && linkMeasures"
+          href="/mensurations"
+          class="k-link inline-flex min-h-11 items-center"
+          >Saisir mes mensurations</a
+        >
+      </div>
+    </template>
+  </section>
+
+  <!-- Nouvelle pesée / modification -->
+  <section id="bw-form" class="mb-8 scroll-mt-4">
+    <div class="flex items-baseline justify-between mb-2.5">
+      <h2 class="k-section" x-text="formTitle">Nouvelle pesée</h2>
+      <button type="button" x-show="editingDate" class="k-link text-sm" @click="cancelEdit()">
+        Annuler la modification
+      </button>
+    </div>
+    <div class="k-list mb-3">
+      <label for="f-bodyweight-date" class="k-row">
+        <span class="text-base text-white flex-shrink-0">Date de la pesée</span>
+        <input
+          id="f-bodyweight-date"
+          type="date"
+          x-model="newDate"
+          :min="minDate"
+          :max="maxDate"
+          required
+          :aria-invalid="dateError ? 'true' : 'false'"
+          aria-describedby="bw-date-help"
+          class="flex-1 min-w-0 bg-transparent text-right text-base text-white tabular-nums focus:outline-none"
+        />
+      </label>
+    </div>
+    <p x-show="editingFromHealth" class="k-caption -mt-1 mb-3">
+      Pesée importée : une fois modifiée, elle devient une saisie à toi.
+    </p>
+    <p
+      x-show="dateError"
+      class="k-caption -mt-1 mb-3 !text-kinetic-coral"
+      role="alert"
+      x-text="dateError"
+    ></p>
+    <div class="k-list">
+      <div class="k-row">
+        <label for="f-bodyweight-1" class="text-base text-white flex-shrink-0">Poids</label>
+        <button
+          type="button"
+          x-hold="bumpWeight(-1)"
+          aria-label="Retirer 0,1 kg"
+          class="k-step-btn k-step-btn-sm flex-shrink-0 ml-auto"
+        >
+          −
+        </button>
+        <input
+          id="f-bodyweight-1"
+          type="number"
+          inputmode="decimal"
+          x-model.number="newWeight"
+          min="30"
+          max="300"
+          step="0.1"
+          :placeholder="weightPlaceholder"
+          :aria-invalid="weightIssue ? 'true' : 'false'"
+          aria-describedby="bw-weight-error"
+          class="w-16 min-w-0 bg-transparent text-center text-base text-white tabular-nums placeholder:text-gray-500 focus:outline-none"
+        />
+        <button
+          type="button"
+          x-hold="bumpWeight(1)"
+          aria-label="Ajouter 0,1 kg"
+          class="k-step-btn k-step-btn-sm flex-shrink-0"
+        >
+          +
+        </button>
+        <span class="text-base text-gray-500 flex-shrink-0 w-6">kg</span>
+      </div>
+      <label for="f-bodyweight-2" class="k-row">
+        <span class="text-base text-white flex-shrink-0">Masse grasse</span>
+        <input
+          id="f-bodyweight-2"
+          type="number"
+          inputmode="decimal"
+          x-model.number="newBf"
+          min="3"
+          max="60"
+          step="0.1"
+          placeholder="Optionnel"
+          :aria-invalid="bfIssue ? 'true' : 'false'"
+          aria-describedby="bw-bf-error"
+          class="flex-1 min-w-0 bg-transparent text-right text-base text-white tabular-nums placeholder:text-gray-500 focus:outline-none"
+        />
+        <span class="text-base text-gray-500 flex-shrink-0 w-6">%</span>
+      </label>
+      <label for="f-bodyweight-3" class="k-row">
+        <span class="text-base text-white flex-shrink-0">Objectif</span>
+        <input
+          id="f-bodyweight-3"
+          type="number"
+          inputmode="decimal"
+          x-model.number="goalWeight"
+          @input="onGoalInput"
+          @change="onGoalChange"
+          min="30"
+          max="300"
+          step="0.5"
+          placeholder="Optionnel"
+          :aria-invalid="goalIssue ? 'true' : 'false'"
+          aria-describedby="bw-goal-error"
+          class="flex-1 min-w-0 bg-transparent text-right text-base text-white tabular-nums placeholder:text-gray-500 focus:outline-none"
+        />
+        <span class="text-base text-gray-500 flex-shrink-0 w-6">kg</span>
+      </label>
+      <label for="f-bodyweight-4" class="k-row">
+        <span class="text-base text-white flex-shrink-0">Note</span>
+        <input
+          id="f-bodyweight-4"
+          x-model="newNote"
+          placeholder="Ex. après l'entraînement"
+          maxlength="80"
+          class="flex-1 min-w-0 bg-transparent text-right text-base text-white placeholder:text-gray-500 focus:outline-none"
+        />
+        <span class="w-6 flex-shrink-0" aria-hidden="true"></span>
+      </label>
+    </div>
+    <p
+      id="bw-weight-error"
+      x-show="weightIssue"
+      class="k-caption mt-2 !text-kinetic-coral"
+      role="alert"
+      x-text="weightIssue"
+    ></p>
+    <p
+      id="bw-bf-error"
+      x-show="bfIssue"
+      class="k-caption mt-2 !text-kinetic-coral"
+      role="alert"
+      x-text="bfIssue"
+    ></p>
+    <p
+      id="bw-goal-error"
+      x-show="goalIssue"
+      class="k-caption mt-2 !text-kinetic-coral"
+      aria-live="polite"
+      x-text="goalIssue"
+    ></p>
+    <p id="bw-date-help" class="k-caption mt-2">
+      Une pesée par jour. Choisis une date passée pour compléter ton historique : les autres jours
+      ne changent pas, et le poids actuel reste ta pesée la plus récente.
+    </p>
+
+    <div x-show="askReplace" class="k-card mt-4" role="alert">
+      <p class="text-sm text-white text-pretty" x-text="replaceMessage"></p>
+      <div class="flex gap-2 mt-3">
+        <button type="button" class="k-btn-2 flex-1" @click="cancelReplace()">Annuler</button>
+        <button type="button" class="k-btn-primary flex-1" @click="addEntry()">Remplacer</button>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      x-show="!askReplace"
+      @click="addEntry()"
+      :disabled="!canSave"
+      class="k-btn mt-4 disabled:bg-none disabled:bg-kinetic-raised disabled:text-gray-500 disabled:opacity-100"
+    >
+      Enregistrer
+    </button>
+  </section>
+
+  <!-- Historique -->
+  <section>
+    <div class="flex items-baseline justify-between mb-2.5">
+      <h2 class="k-section">Historique</h2>
+      <div x-show="filteredEntries.length > 0" class="flex items-baseline gap-3">
+        <span
+          class="text-sm text-gray-500 tabular-nums"
+          x-text="$plural(filteredEntries.length, 'pesée')"
+        ></span>
+        <button
+          type="button"
+          class="k-link text-sm"
+          @click="editing = !editing"
+          x-text="editing ? 'OK' : 'Modifier'"
+        ></button>
+      </div>
+    </div>
+
+    <template x-if="entries.length === 0">
+      <div class="k-empty">
+        <p>Aucune pesée</p>
+        <p class="text-sm text-gray-500 mt-1">Enregistre ton poids pour commencer ton suivi.</p>
+      </div>
+    </template>
+
+    <ul x-show="filteredEntries.length > 0" class="k-list">
+      <template x-for="(entry, i) in historyRows" :key="entry.date">
+        <li class="k-row py-2 pr-2">
+          <!-- Tendance vs pesée précédente -->
+          <span class="w-5 flex-shrink-0 flex items-center justify-center text-gray-500">
+            <svg
+              class="w-4 h-4"
+              :class="arrowClass(entryDelta(entry, i))"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M5 12h14M13 6l6 6-6 6"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <div class="flex-1 min-w-0">
+            <p class="flex flex-wrap items-center gap-x-2 text-base text-white">
+              <span class="whitespace-nowrap" x-text="formatDate(entry.date)"></span>
+              <span x-show="sourceBadge(entry)" class="k-badge" x-text="sourceBadge(entry)"></span>
+            </p>
+            <p
+              class="text-xs text-gray-500 truncate"
+              x-show="entry.note || entry.bodyFatPct"
+              x-text="$num.loc(entry.note ? entry.note : (entry.bodyFatPct ? entry.bodyFatPct.toFixed(1) + ' % MG' : ''))"
+            ></p>
+          </div>
+          <div class="flex items-baseline gap-2 flex-shrink-0 tabular-nums">
+            <span
+              class="text-sm"
+              :class="toneClass(entryDelta(entry, i))"
+              x-show="entryDelta(entry, i) !== 0"
+              x-text="signed(entryDelta(entry, i))"
+            ></span>
+            <span
+              class="text-base font-semibold text-white"
+              x-text="$num.loc(entry.weight.toFixed(1) + ' kg')"
+            ></span>
+          </div>
+          <button
+            type="button"
+            x-show="editing"
+            @click="startEdit(entry)"
+            class="k-icon-btn bg-transparent text-gray-500 active:bg-kinetic-elevated active:text-white"
+            :aria-label="'Modifier la pesée du ' + formatDate(entry.date)"
+          >
+            <svg
+              class="w-[1.125rem] h-[1.125rem]"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            x-show="editing"
+            @click="removeEntry(entry.date)"
+            class="k-icon-btn bg-transparent text-gray-500 active:bg-kinetic-elevated active:text-kinetic-electric"
+            :aria-label="'Supprimer la pesée du ' + formatDate(entry.date)"
+          >
+            <svg
+              class="w-[1.125rem] h-[1.125rem]"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </li>
+      </template>
+      <li x-show="historyHidden > 0">
+        <button
+          type="button"
+          class="k-row k-row-sep w-full text-kinetic-neon"
+          @click="showAll = true"
+          x-text="showAllLabel"
+        ></button>
+      </li>
+    </ul>
+  </section>
+
+  <!-- Suppression / remplacement : annulation possible quelques secondes -->
+  <div
+    x-show="undoEntries"
+    style="display: none"
+    class="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[90] mx-auto flex max-w-md items-center gap-3 rounded-2xl k-toast px-4 py-2.5"
+    role="status"
+  >
+    <span class="flex-1 min-w-0 truncate text-sm text-white" x-text="undoLabel"></span>
+    <button type="button" class="k-link" @click="undoLast()">Annuler</button>
+  </div>
+</div>

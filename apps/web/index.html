@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="fr" class="dark h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0E1A" />
+    <meta
+      name="description"
+      content="Kinetic — ton système d'exploitation quotidien pour la performance"
+    />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Kinetic" />
+
+    <title>Kinetic — Performance OS</title>
+  </head>
+
+  <body
+    class="h-full bg-kinetic-ink text-gray-100 antialiased"
+    x-data="navShell"
+    @kinetic:route-changed.window="setPath($event.detail.path)"
+  >
+    <!-- Skip to main content (accessibility) -->
+    <a
+      href="#app-outlet"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-kinetic-neon focus:text-gray-950 focus:rounded-lg focus:font-semibold focus:shadow-xl"
+    >
+      Aller au contenu principal
+    </a>
+
+    <!-- Toasts : capsules en verre en bas, au-dessus de la barre d'onglets
+         (styles/native-feel.css → .k-toast-stack ; annoncées aux lecteurs d'écran) -->
+    <div
+      class="k-toast-stack"
+      role="region"
+      aria-label="Notifications"
+      aria-live="polite"
+      aria-atomic="false"
+    >
+      <template x-for="toast in $store.notifications.toasts" :key="toast.id">
+        <div
+          class="k-toast pointer-events-auto flex items-center gap-3 max-w-sm w-fit min-h-[2.75rem] pl-4 pr-2 py-2 rounded-full text-sm font-medium transition-all duration-300 ease-out"
+          :class="toast.visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-95'"
+          :role="toast.kind === 'error' ? 'alert' : 'status'"
+        >
+          <span
+            class="w-2 h-2 rounded-full flex-shrink-0"
+            :class="$store.notifications.kindClass(toast.kind)"
+            aria-hidden="true"
+          ></span>
+          <span x-text="toast.message" class="flex-1"></span>
+          <button
+            @click="$store.notifications.dismiss(toast.id)"
+            type="button"
+            aria-label="Fermer la notification"
+            class="w-7 h-7 flex items-center justify-center rounded-full text-gray-500 hover:text-white"
+          >
+            <svg
+              class="w-3.5 h-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      </template>
+    </div>
+
+    <!-- Offline banner (announced as status to assistive tech) -->
+    <div
+      x-show="$store.offline.isOffline || $store.offline.wasOffline"
+      x-transition
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] inset-x-0 mx-auto max-w-sm px-4 z-50"
+    >
+      <div class="k-toast rounded-2xl px-4 py-3 flex items-center gap-3 text-sm">
+        <span
+          class="w-2 h-2 rounded-full flex-shrink-0"
+          :class="$store.offline.isOffline ? 'bg-kinetic-neon' : 'bg-kinetic-teal'"
+          aria-hidden="true"
+        ></span>
+        <div class="flex-1">
+          <p
+            class="font-semibold"
+            x-text="$store.offline.isOffline ? 'Mode hors ligne' : 'De retour en ligne'"
+          ></p>
+          <p
+            class="text-xs opacity-75"
+            x-show="$store.offline.isOffline"
+            x-text="'Données sauvegardées localement'"
+          ></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Séance en cours (components/active-session-banner.ts) : au-dessus de la barre
+         d'onglets sur les autres écrans, ramène à la séance d'un toucher -->
+    <div
+      x-data="activeSessionBanner"
+      x-show="visible()"
+      x-effect="syncOutletPadding()"
+      x-transition.opacity
+      class="k-session-banner fixed inset-x-0 z-40 px-4 pointer-events-none"
+      style="
+        display: none;
+        bottom: calc(max(0.625rem, env(safe-area-inset-bottom) - 0.375rem) + 4.5rem);
+      "
+    >
+      <a
+        href="/seances"
+        :aria-label="ariaLabel()"
+        class="k-toast pointer-events-auto mx-auto flex h-11 max-w-md items-center gap-2.5 rounded-full pl-4 pr-3 text-sm transition active:scale-[0.98]"
+      >
+        <span class="relative flex h-2 w-2 flex-shrink-0" aria-hidden="true">
+          <span
+            class="absolute inset-0 rounded-full bg-kinetic-electric opacity-60 motion-safe:animate-ping"
+          ></span>
+          <span class="relative h-2 w-2 rounded-full bg-kinetic-electric"></span>
+        </span>
+        <span class="flex-shrink-0 font-semibold text-kinetic-electric">Séance en cours</span>
+        <span class="min-w-0 flex-1 truncate text-gray-400" x-text="'· ' + name()"></span>
+        <span class="flex-shrink-0 tabular-nums text-white" x-text="duration()"></span>
+        <svg
+          class="h-4 w-4 flex-shrink-0 text-gray-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </a>
+    </div>
+
+    <!-- Navigation principale -->
+    <nav
+      x-show="!isChromeless()"
+      aria-label="Navigation principale"
+      class="k-tabbar-dock fixed bottom-0 inset-x-0 z-40"
+    >
+      <!-- Capsule flottante en verre ; la pastille glisse sous l'onglet actif -->
+      <div class="k-tabbar max-w-md mx-auto flex items-stretch">
+        <span class="k-tab-pill" aria-hidden="true" :style="tabPillStyle()"></span>
+        <a
+          href="/"
+          :aria-current="currentPath === '/' ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15V15a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.5H5.5A1.5 1.5 0 0 1 4 19v-8.5Z"
+            />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full" x-text="'Accueil'"></span>
+        </a>
+        <a
+          href="/seances"
+          :aria-current="currentPath === '/seances' ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full" x-text="'Séances'"></span>
+        </a>
+        <a
+          href="/nutrition"
+          :aria-current="isNutritionPage() ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10ZM2 21c0-3 1.85-5.36 5.08-6"
+            />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full">Nutrition</span>
+        </a>
+        <a
+          href="/bodyweight"
+          :aria-current="isBodyPage() ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+            <path d="M8.3 10a5.2 5.2 0 0 1 7.4 0" />
+            <path d="m12 8.8 1.4 2.9" />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full">Corps</span>
+        </a>
+        <a
+          href="/vitalite"
+          :aria-current="isRecupPage() ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M12 20.5s-7.5-4.3-7.5-10A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7.5 2.5c0 5.700-7.5 10-7.5 10Z"
+            />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full">Récup</span>
+        </a>
+        <a
+          href="/profile"
+          :aria-current="currentPath === '/profile' ? 'page' : null"
+          class="k-tab flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-full"
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            class="w-6 h-6 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="8.5" />
+            <circle cx="12" cy="10" r="2.8" />
+            <path d="M6.6 18.5a6.3 6.3 0 0 1 10.8 0" />
+          </svg>
+          <span class="text-[10px] font-medium truncate max-w-full" x-text="'Profil'"></span>
+        </a>
+      </div>
+    </nav>
+
+    <!-- Session expirée sans déconnexion volontaire (stores/auth.ts, sync.md § 4.12) :
+         les saisies restent dans la base du compte, en attente d'envoi -->
+    <div
+      x-show="$store.auth.showSessionExpired && !isChromeless()"
+      role="status"
+      aria-live="polite"
+      class="px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)]"
+      style="display: none"
+    >
+      <div class="k-card max-w-md mx-auto flex items-start gap-3">
+        <span
+          class="mt-1.5 w-2 h-2 rounded-full flex-shrink-0 bg-kinetic-electric"
+          aria-hidden="true"
+        ></span>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-white">
+            Session expirée — reconnecte-toi pour synchroniser.
+          </p>
+          <p class="mt-0.5 text-xs text-gray-400">Tes saisies sont gardées sur ce téléphone.</p>
+        </div>
+        <a href="/login" class="k-pill-accent">Se reconnecter</a>
+      </div>
+    </div>
+
+    <!-- Outlet principal -->
+    <main
+      id="app-outlet"
+      tabindex="-1"
+      aria-busy="false"
+      class="min-h-screen pb-28 focus:outline-none"
+    >
+      <!-- Skeleton de chargement initial -->
+      <div class="max-w-md mx-auto px-4 pt-6 space-y-3" aria-hidden="true">
+        <div class="k-skeleton h-4 w-36"></div>
+        <div class="k-skeleton h-9 w-56 mb-2"></div>
+        <div class="k-skeleton h-56 rounded-2xl"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="k-skeleton h-[3.75rem] rounded-2xl"></div>
+          <div class="k-skeleton h-[3.75rem] rounded-2xl"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ── PWA install banner ──────────────────────────────────────────── -->
+    <div
+      x-data="pwaInstallPrompt"
+      x-init="init()"
+      x-show="visible"
+      x-transition:enter="transition ease-out duration-300"
+      x-transition:enter-start="opacity-0 translate-y-4"
+      x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-200"
+      x-transition:leave-start="opacity-100 translate-y-0"
+      x-transition:leave-end="opacity-0 translate-y-4"
+      class="k-toast fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] left-4 right-4 max-w-md mx-auto z-40 rounded-3xl p-4"
+      style="display: none"
+    >
+      <div class="flex items-start gap-3">
+        <img src="/icons/icon-192.png" alt="" class="flex-shrink-0 w-11 h-11 rounded-[10px]" />
+        <div class="flex-1 min-w-0">
+          <p class="text-white font-semibold text-base mb-0.5">Installer Kinetic</p>
+          <p class="text-xs text-gray-400 leading-relaxed" x-show="!isIos">
+            Accède plus vite à tes séances depuis ton écran d'accueil.
+          </p>
+          <p class="text-xs text-gray-400 leading-relaxed" x-show="isIos">
+            Appuie sur Partager (□↑) puis « Sur l'écran d'accueil ».
+          </p>
+        </div>
+      </div>
+      <div class="flex gap-2 mt-4">
+        <button @click="dismiss()" class="k-btn-2 h-11 text-sm">Plus tard</button>
+        <button x-show="!isIos" @click="install()" class="k-btn h-11 text-sm">Installer</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+
+    <!-- Célébrations (record, niveau, routine) : lib/celebration.ts + styles/celebrations.css -->
+    <div x-data="celebration" class="k-cel" role="status" aria-live="polite" aria-atomic="true">
+      <button
+        type="button"
+        x-show="visible"
+        :class="cardKindClass"
+        @click="dismiss()"
+        @keydown.escape.window="dismiss()"
+        class="k-cel-card"
+        style="display: none"
+      >
+        <span class="k-cel-medal" aria-hidden="true">
+          <span class="k-cel-burst"></span>
+          <svg
+            x-show="isRecord"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"
+            />
+          </svg>
+          <svg
+            x-show="isRoutine"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m5 12.5 4.5 4.5L19 7.5" />
+          </svg>
+          <b x-show="isLevel" x-text="badge"></b>
+        </span>
+        <span class="k-cel-title" x-text="title"></span>
+        <span class="k-cel-sub" x-show="showSubtitle" x-text="subtitle"></span>
+        <span class="k-cel-reward" x-show="hasReward">
+          <span class="k-cel-reward-ico" aria-hidden="true" x-text="rewardEmoji"></span>
+          <span class="k-cel-reward-body">
+            <span class="k-cel-reward-kicker">Récompense débloquée</span>
+            <span class="k-cel-reward-title" x-text="rewardTitle"></span>
+            <span class="k-cel-reward-text" x-text="rewardText"></span>
+          </span>
+        </span>
+      </button>
+    </div>
+  </body>
+</html>

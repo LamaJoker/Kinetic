@@ -1,0 +1,31 @@
+node_modules/
+dist/
+# Build E2E « amis connectés » (pnpm build:e2e:friends)
+apps/web/dist-e2e-friends/
+package-lock.json
+.vercel/
+.env
+.env.local
+*.tsbuildinfo
+tests/coverage/
+playwright-report/
+test-results/
+tests/e2e/report/
+.DS_Store
+Thumbs.db
+.claude/
+
+# Android / Capacitor build artifacts
+apps/web/android/app/build/
+apps/web/android/build/
+apps/web/android/.gradle/
+apps/web/android/local.properties
+apps/web/android/keystore.properties
+apps/web/android/**/*.keystore
+apps/web/android/captures/
+apps/web/android/app/src/main/assets/public/
+apps/web/android/app/src/main/assets/capacitor.config.json
+apps/web/android/app/src/main/assets/capacitor.plugins.json
+
+.vercel
+__pycache__/

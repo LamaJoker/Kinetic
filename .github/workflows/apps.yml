@@ -1,0 +1,351 @@
+name: Applications
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+    inputs:
+      health_test_ipa:
+        description: "Construire aussi l'IPA d'essai HealthKit (compte développeur payant seulement)"
+        type: boolean
+        default: false
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '9.15.9'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: APK Android
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: echo "version=$(node -p "require('./apps/web/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Install Android SDK platform 36
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "platform-tools"
+
+      - uses: pnpm/action-setup@v6
+        with: { version: '${{ env.PNPM_VERSION }}' }
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: |
+          pnpm --filter @kinetic/core build
+          pnpm --filter @kinetic/adapters-web build
+
+      - name: Build web app
+        run: pnpm --filter @kinetic/web build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Facultatif : sans lui, l'app revient par le lien profond com.lamajoker.kinetic://auth-callback.
+          VITE_PUBLIC_SITE_URL: ${{ secrets.VITE_PUBLIC_SITE_URL || vars.VITE_PUBLIC_SITE_URL || '' }}
+          VITE_APP_VERSION: ${{ steps.version.outputs.version }}
+
+      - name: Sync Capacitor
+        working-directory: apps/web
+        run: pnpm exec cap sync android --inline
+
+      # Clé de signature fixe (secrets KINETIC_KEYSTORE_BASE64 et KINETIC_KEYSTORE_PASSWORD) :
+      # chaque APK est signé pareil, donc s'installe par-dessus le précédent en gardant
+      # les données. Sans ces secrets, repli sur un APK de débogage (clé jetable).
+      - name: Prepare signing key
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KINETIC_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KINETIC_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Secrets de signature absents : APK de débogage, non installable par-dessus une version précédente."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kinetic-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/kinetic-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=kinetic"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > apps/web/android/keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: apps/web/android
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            apk=app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            apk=app/build/outputs/apk/debug/app-debug.apk
+          fi
+          mv "$apk" "$GITHUB_WORKSPACE/kinetic-v${{ steps.version.outputs.version }}.apk"
+          rm -f keystore.properties "$RUNNER_TEMP/kinetic-release.jks"
+
+      - name: Check APK signature
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          apksigner=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $apksigner verify --print-certs kinetic-v${{ steps.version.outputs.version }}.apk | grep -i "SHA-256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: kinetic-v${{ steps.version.outputs.version }}.apk
+          retention-days: 30
+
+  ios:
+    name: Application iPhone (non signée)
+    # Mac Intel : en décembre 2026, GitHub signale un manque de Mac arm64 (« capacity
+    # constraints ») et a annulé trois fois de suite cette tâche, faute de machine en
+    # 15 min. Même Xcode, cible iOS générique : l'IPA ne dépend pas de la puce du Mac.
+    runs-on: macos-15-intel
+    # Sur main seulement (publication) : sur la branche de travail, « Test iPhone »
+    # compile déjà l'app ; deux tâches Mac par envoi se disputaient les machines et
+    # GitHub annulait l'une d'elles (parfois la compilation de publication).
+    if: github.ref == 'refs/heads/main'
+    # Une seule tâche Mac à la fois : en parallèle, elles attendaient toutes une
+    # machine et GitHub les annulait au bout de 15 minutes.
+    concurrency:
+      group: macos-runner-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          v=$(node -p "require('./apps/web/package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "build=$(node -p "'$v'.split('.').map(Number).reduce((a, n) => a * 100 + n, 0)")" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+        with: { version: '${{ env.PNPM_VERSION }}' }
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: |
+          pnpm --filter @kinetic/core build
+          pnpm --filter @kinetic/adapters-web build
+
+      - name: Build web app
+        run: pnpm --filter @kinetic/web build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Facultatif : sans lui, l'app revient par le lien profond com.lamajoker.kinetic://auth-callback.
+          VITE_PUBLIC_SITE_URL: ${{ secrets.VITE_PUBLIC_SITE_URL || vars.VITE_PUBLIC_SITE_URL || '' }}
+          VITE_APP_VERSION: ${{ steps.version.outputs.version }}
+
+      - name: Sync Capacitor
+        working-directory: apps/web
+        run: pnpm exec cap sync ios
+
+      # Construite sans signature : AltStore ou SideStore la signe à l'installation
+      # avec le compte Apple (gratuit) de l'utilisateur.
+      - name: Build app
+        working-directory: apps/web/ios/App
+        run: |
+          xcodebuild -version
+          # Cache SwiftPM du runner parfois corrompu (« … already exists in file system ») :
+          # vidé, puis un second essai.
+          build() {
+            xcodebuild build \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              MARKETING_VERSION=${{ steps.version.outputs.version }} \
+              CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }} \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" > build.log 2>&1
+          }
+          if ! build; then
+            if grep -q "Could not resolve package dependencies" build.log; then
+              echo "::warning::Dépendances SwiftPM non résolues : cache vidé, second essai"
+              rm -rf ~/Library/Caches/org.swift.swiftpm build/SourcePackages
+              build || { grep -E "error:|BUILD FAILED" build.log | head -60; tail -40 build.log; exit 1; }
+            else
+              grep -E "error:|BUILD FAILED" build.log | head -60; tail -40 build.log; exit 1
+            fi
+          fi
+          tail -5 build.log
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R apps/web/ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          app=Payload/App.app
+          echo "--- Contenu"; du -sh "$app" "$app"/* | sort -h | tail -15
+          echo "--- Bibliothèques liées"; otool -L "$app/App"
+          # Garde-fous : l'application doit embarquer le site et ses bibliothèques dynamiques.
+          test -f "$app/public/index.html"
+          for lib in $(otool -L "$app/App" | awk '/@rpath/ {print $1}'); do
+            test -e "$app/Frameworks/${lib#@rpath/}" || { echo "Manque : $lib"; exit 1; }
+          done
+          # Garde-fou Apple Santé : l'IPA normale n'a ni le plugin ni les textes Santé
+          # (HealthKit n'est appelé que dans l'IPA d'essai, signée avec l'entitlement).
+          node scripts/ios-health-test.mjs check-app "$app" normal
+          if plutil -extract NSHealthShareUsageDescription raw "$app/Info.plist" > /dev/null 2>&1; then
+            echo "Textes Santé présents dans l'IPA normale"; exit 1
+          fi
+          zip -qry kinetic-v${{ steps.version.outputs.version }}.ipa Payload
+          ls -la kinetic-v${{ steps.version.outputs.version }}.ipa
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: kinetic-v${{ steps.version.outputs.version }}.ipa
+          retention-days: 30
+
+      # IPA d'ESSAI Apple Santé « kinetic-health-test.ipa », construite EN PLUS : plugin
+      # Santé, textes NSHealth* et signature ad hoc avec l'entitlement HealthKit
+      # (apps/web/ios/health-test/App.entitlements). L'IPA normale est déjà envoyée
+      # ci-dessus et reste inchangée ; un échec ici ne bloque pas la publication.
+      # OPTIONNELLE (v9.34.0) : avec un compte Apple gratuit, AltStore retire l'entitlement
+      # et l'essai ne peut jamais marcher (Apple Santé passe par Raccourcis, docs/iphone.md).
+      # Construite seulement à la demande (Run workflow, case health_test_ipa), pour un
+      # futur compte développeur payant, et jamais jointe à la release.
+      - name: Build Apple Health test IPA
+        if: github.event_name == 'workflow_dispatch' && inputs.health_test_ipa
+        id: health
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd apps/web && KINETIC_IOS_HEALTH=1 pnpm exec cap sync ios)
+          node scripts/ios-health-test.mjs plist apps/web/ios/App/App/Info.plist
+          plutil -lint apps/web/ios/App/App/Info.plist
+          build() {
+            (cd apps/web/ios/App && xcodebuild build \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              MARKETING_VERSION=${{ steps.version.outputs.version }} \
+              CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build }} \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" > build-health.log 2>&1)
+          }
+          if ! build; then
+            echo "::warning::Essai Santé : second essai après vidage du cache SwiftPM"
+            rm -rf ~/Library/Caches/org.swift.swiftpm apps/web/ios/App/build/SourcePackages
+            build || { grep -E "error:|BUILD FAILED" apps/web/ios/App/build-health.log | head -60; exit 1; }
+          fi
+          rm -rf health && mkdir -p health/Payload
+          cp -R apps/web/ios/App/build/Build/Products/Release-iphoneos/App.app health/Payload/
+          app=health/Payload/App.app
+          # Mêmes garde-fous que l'IPA normale (cap sync relancé) : site et bibliothèques.
+          test -f "$app/public/index.html"
+          for lib in $(otool -L "$app/App" | awk '/@rpath/ {print $1}'); do
+            test -e "$app/Frameworks/${lib#@rpath/}" || { echo "Manque : $lib"; exit 1; }
+          done
+          node scripts/ios-health-test.mjs check-app "$app" health
+          plutil -extract NSHealthShareUsageDescription raw "$app/Info.plist"
+          plutil -extract NSHealthUpdateUsageDescription raw "$app/Info.plist"
+          # Signature ad hoc (« - ») : bibliothèques d'abord, puis l'app avec l'entitlement.
+          # AltStore re-signe ensuite avec le compte Apple : c'est lui qui décide de le garder.
+          if [ -d "$app/Frameworks" ]; then
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) \
+              -exec codesign --force --sign - --timestamp=none {} \;
+          fi
+          codesign --force --sign - --timestamp=none \
+            --entitlements apps/web/ios/health-test/App.entitlements "$app"
+          codesign --verify --strict "$app"
+          codesign -d --entitlements - --xml "$app" > health/entitlements.plist
+          grep -q "com.apple.developer.healthkit" health/entitlements.plist
+          (cd health && zip -qry ../kinetic-health-test.ipa Payload)
+          ls -la kinetic-health-test.ipa
+
+      - name: Apple Health test IPA failed
+        if: steps.health.outcome == 'failure'
+        run: echo "::warning::IPA d'essai Apple Santé non construite ; l'IPA normale est publiée."
+
+      - uses: actions/upload-artifact@v7
+        if: steps.health.outcome == 'success'
+        with:
+          name: ios-health
+          path: kinetic-health-test.ipa
+          retention-days: 30
+
+  release:
+    name: Publier la version
+    needs: [android, ios]
+    # L'APK est publié même si la construction iPhone échoue.
+    if: always() && github.ref == 'refs/heads/main' && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+
+      # L'IPA d'essai HealthKit (construite à la demande) n'est jamais publiée : avec un
+      # compte Apple gratuit, elle ne peut pas accéder à Santé.
+      - name: Keep the Apple Health test IPA out of the release
+        run: rm -f out/kinetic-health-test.ipa
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: v${{ needs.android.outputs.version }}
+          name: Kinetic ${{ needs.android.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: out/*
+          body: |
+            ## Kinetic ${{ needs.android.outputs.version }}
+
+            Carnet de musculation hors-ligne : séance du jour, suivi des charges et des records,
+            nutrition, poids et mensurations, récupération.
+
+            **Android :** télécharge `kinetic-v${{ needs.android.outputs.version }}.apk` sur ton
+            téléphone, ouvre-le et autorise l'installation depuis cette source.
+            Avant de mettre à jour, fais une sauvegarde JSON depuis le Profil.
+
+            **iPhone :** installe `kinetic-v${{ needs.android.outputs.version }}.ipa` avec SideStore ou
+            AltStore et ton compte Apple (gratuit). Mode d'emploi : `docs/iphone.md` dans le dépôt.
+
+            **Apple Santé (iPhone) :** passe par l'app Raccourcis (raccourcis « Kinetic Santé » et
+            « Kinetic Pesée »), avec l'IPA normale et un compte Apple gratuit. Guide : `docs/iphone.md`.
+
+            **Essayer sans compte :** au premier lancement, choisis « Voir la démo ».
