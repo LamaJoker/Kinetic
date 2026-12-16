@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-9.47.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-9.48.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -72,6 +72,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 
 - Visite guidée au premier lancement : les fonctionnalités phares, onglet par onglet.
 - « Tout Kinetic » : toutes les fonctionnalités en un écran, avec une recherche.
+- Accueil personnalisable : masque les cartes dont tu ne te sers pas.
 
 ## ⌚ Santé et montres connectées
 
