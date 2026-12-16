@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-9.45.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-9.46.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -46,6 +46,8 @@ Gratuite, sans publicité, utilisable hors ligne.
 
 - Journal par repas, anneaux calories et macros, scanner de code-barres.
 - Base d'aliments en français, valeurs crues **et cuites** pour les viandes et poissons, portions usuelles.
+- Près de 200 plats pour estimer un repas pris dehors : boulangerie, restaurant, fast-food, desserts, apéro, boissons.
+- Journée impossible à noter ? Elle sort des moyennes, sans fausser l'estimation de ta maintenance.
 - Favoris rangés par repas : l'huile du dîner n'encombre pas le petit-déjeuner.
 - Objectif recalculé quand le poids stagne, en perte comme en prise.
 
