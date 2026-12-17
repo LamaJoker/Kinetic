@@ -82,6 +82,7 @@ import {
   type Recipe,
 } from '@kinetic/core';
 import { notifyWriteFailed } from '../lib/write-errors';
+import { plain } from '../lib/plain';
 import { notify } from '../lib/notify';
 
 interface ScannedFoodEntry {
@@ -218,11 +219,6 @@ export function nutritionEmptyHint(kcal: number, isToday: boolean, isPlanned: bo
     return 'Rien de noté aujourd’hui : ajoute ton premier repas, les anneaux se remplissent au fil de la journée.';
   if (isPlanned) return 'Prévois tes repas : ils compteront dans les anneaux de ce jour.';
   return 'Rien de noté ce jour-là : tu peux encore l’ajouter.';
-}
-
-/** Copie brute (sans Proxy Alpine), clonable par IndexedDB. */
-function plain<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 function isoDay(d: Date = new Date()): string {
@@ -394,6 +390,8 @@ export function nutrition() {
 
     // ── Bibliothèque : récents, favoris, recettes, réglages ──────────────────
     recents: [] as RecentFood[],
+    /** QA-08 : échec d’écriture des « récents » déjà signalé pendant cette visite. */
+    _recentsWarned: false,
     favorites: [] as FavoriteFood[],
     /** Onglet Favoris : aussi ceux des autres repas. */
     showAllFavs: false,
@@ -990,7 +988,14 @@ export function nutrition() {
         const { storage } = await getDeps();
         await storage.set(STORAGE_KEYS.NUTRITION_RECENTS, plain(this.recents));
       } catch (err) {
-        console.warn('[nutrition] recents save failed:', err);
+        // QA-08 : signalé une seule fois par visite — l'ajout lui-même a réussi (son toast
+        // est déjà affiché), inutile de doubler le message à chaque aliment.
+        if (this._recentsWarned) {
+          console.warn('[nutrition] recents save failed:', err);
+          return;
+        }
+        this._recentsWarned = true;
+        notifyWriteFailed('tes aliments récents', err);
       }
     },
 

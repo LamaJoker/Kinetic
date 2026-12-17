@@ -18,6 +18,60 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '9.61.0',
+    date: '2026-12-17',
+    items: [
+      'Coulisses : six calculs parmi les plus longs (synchro, charge proposée, bilans, planning) sont découpés en étapes plus simples.',
+      'Rien ne change à l’usage : mêmes propositions, mêmes bilans, mêmes données.',
+      'Moins de risques d’erreur lors des prochaines évolutions de ces calculs.',
+    ],
+  },
+  {
+    version: '9.60.0',
+    date: '2026-12-17',
+    items: [
+      'Après 6 semaines d’entraînement d’affilée, Séances te propose une semaine allégée pour laisser passer la fatigue.',
+      'Pendant 7 jours, chaque séance part à −10 % avec une série de moins par exercice ; ces séances ne servent pas de référence.',
+      'Tu peux la repousser (« Plus tard ») ou l’arrêter à tout moment.',
+    ],
+  },
+  {
+    version: '9.59.0',
+    date: '2026-12-17',
+    items: [
+      'Bilan 16 semaines : un bouton ajoute une série au bon exercice de ton modèle quand un muscle manque de volume.',
+      'Un exercice stagne depuis des semaines ? Le bilan propose une variante et la met dans ton modèle en un geste, annulable.',
+      'Après un changement, le bilan te laisse 2 semaines pour le tester avant de proposer autre chose.',
+    ],
+  },
+  {
+    version: '9.58.0',
+    date: '2026-12-17',
+    items: [
+      'Coulisses : la mise en page de l’écran Séances est rangée en cinq blocs (mode salle, exercices, historique, fenêtres, progression).',
+      'Rien ne change à l’écran : le contenu affiché est exactement le même.',
+      'Les prochaines nouveautés des séances seront plus simples à ajouter sans rien casser.',
+    ],
+  },
+  {
+    version: '9.57.0',
+    date: '2026-12-17',
+    items: [
+      'Coulisses : messages, copies de données et détection de l’app installée passent chacun par un seul endroit.',
+      'Rien ne change à l’usage : mêmes messages, mêmes données.',
+      'Moins de code en double, donc moins de risques d’écart entre deux écrans.',
+    ],
+  },
+  {
+    version: '9.56.0',
+    date: '2026-12-17',
+    items: [
+      'Téléphone plein pendant une séance ? Un encart montre la place prise, les photos à exporter et propose un nettoyage sans risque.',
+      'Si tes aliments récents ne peuvent pas être enregistrés, un message te prévient (une seule fois).',
+      'Après une restauration de sauvegarde, l’historique des séances affiché est toujours à jour.',
+    ],
+  },
+  {
     version: '9.55.0',
     date: '2026-12-17',
     items: [

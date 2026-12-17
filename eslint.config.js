@@ -43,9 +43,10 @@ export default [
       'import/no-self-import': 'error',
 
       // ─── Complexité & taille (warnings non bloquants) ────────
-      // Seuil large pour ne pas pénaliser les fonctions OAuth/onboarding
-      // existantes (à refactorer dans un PR dédié).
-      complexity: ['warn', 35],
+      // 35 → 30 en v9.61.0 (six fonctions découpées : synchro, charge proposée, bilan
+      // mensuel, semaine, rapport PDF). Bloquant en pratique (--max-warnings 0).
+      // Palier suivant : 25, plan dans docs/architecture/code-quality.md.
+      complexity: ['warn', 30],
       'max-depth': ['warn', 6],
       'max-params': ['warn', 7],
 
@@ -95,18 +96,12 @@ export default [
       ],
     },
   },
-  // Les pages passent par getDeps() (idGen, storage, clock…) au lieu d'instancier
-  // les adaptateurs. Exceptions : auth-callback et profile (client d'authentification :
-  // échange du code OAuth, déconnexion, suppression du compte) ; seances (seances/shared.ts)
-  // et photos (UuidGenerator, à migrer vers deps.idGen).
+  // Les pages passent par getDeps() (storage, clock…) ou ids.ts (identifiants) au lieu
+  // d'instancier les adaptateurs. Exceptions : auth-callback et profile (client
+  // d'authentification : échange du code OAuth, déconnexion, suppression du compte).
   {
     files: ['apps/web/src/pages/**/*.ts'],
-    ignores: [
-      'apps/web/src/pages/auth-callback.page.ts',
-      'apps/web/src/pages/profile.page.ts',
-      'apps/web/src/pages/seances/shared.ts',
-      'apps/web/src/pages/photos.page.ts',
-    ],
+    ignores: ['apps/web/src/pages/auth-callback.page.ts', 'apps/web/src/pages/profile.page.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -124,7 +119,9 @@ export default [
 
   // ─── Fichiers de config (pas de projet TS) ───────────────────
   {
-    files: ['**/*.config.{js,mjs,ts}', 'scripts/**/*.{js,mjs}'],
+    // page-includes.ts : outil de build (Node) importé par vite.config.ts ; typé via les
+    // tests (tsconfig.tests.json), qui l'importent.
+    files: ['**/*.config.{js,mjs,ts}', 'scripts/**/*.{js,mjs}', 'apps/web/page-includes.ts'],
     languageOptions: {
       globals: globals.node,
       parserOptions: { project: false },

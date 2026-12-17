@@ -1,6 +1,7 @@
 import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
 import { basename, resolve } from 'path';
 import { readFileSync, readdirSync, writeFileSync } from 'fs';
+import { includedFiles, readPageHtml } from './page-includes';
 
 /**
  * Remplit les jetons de public/sw.js (copié tel quel par Vite) :
@@ -101,12 +102,44 @@ function compactPageHtml(): Plugin {
       if (query !== 'raw' || !file || !/[\\/]src[\\/]pages[\\/][^\\/]+\.html$/.test(file)) {
         return null;
       }
+      for (const part of includedFiles(file)) this.addWatchFile(part);
       const ref = this.emitFile({
         type: 'asset',
         name: basename(file).replace(/\.html$/, '.txt'),
-        source: compactHtml(readFileSync(file, 'utf8')),
+        source: compactHtml(readPageHtml(file)),
       });
       return pageTemplateModule(`import.meta.ROLLUP_FILE_URL_${ref}`);
+    },
+  };
+}
+
+const PAGE_RAW_RE = /[\\/]src[\\/]pages[\\/][^\\/]+\.html$/;
+
+/**
+ * En dev, mêmes gabarits qu'au build : inclusions résolues (page-includes.ts). Un
+ * fichier inclus modifié recharge la page (le gabarit est relu).
+ */
+function pageIncludesDev(): Plugin {
+  return {
+    name: 'page-includes-dev',
+    apply: 'serve',
+    enforce: 'pre',
+    load(id) {
+      const [file, query] = id.split('?');
+      if (query !== 'raw' || !file || !PAGE_RAW_RE.test(file)) return null;
+      for (const part of includedFiles(file)) this.addWatchFile(part);
+      return `export default ${JSON.stringify(readPageHtml(file))};`;
+    },
+    handleHotUpdate({ file, server }) {
+      if (!file.endsWith('.html') || PAGE_RAW_RE.test(file)) return;
+      if (!/[\\/]src[\\/]pages[\\/]/.test(file)) return;
+      for (const mod of server.moduleGraph.idToModuleMap.values()) {
+        if (mod.id && PAGE_RAW_RE.test(mod.id.split('?')[0] ?? '')) {
+          server.moduleGraph.invalidateModule(mod);
+        }
+      }
+      server.ws.send({ type: 'full-reload' });
+      return [];
     },
   };
 }
@@ -381,6 +414,8 @@ export const LAZY_CORE_MODULES = [
  * (module → module hôte) : pas de lot de plus à nommer dans le JS de démarrage.
  */
 export const LAZY_CORE_COMPANIONS: Record<string, string> = {
+  // semaine allégée (Séances) — avec le mode salle, chargé par la même page
+  'domain/deload.domain': 'domain/gym-mode.domain',
   // « Une idée / un souci ? » et comptage anonyme des écrans (Profil) — avec les repères d'objectif
   'domain/feedback.domain': 'domain/goal-guide.domain',
   // séries par muscle et par semaine, plage visée (Progression › Volume) — avec la carte
@@ -443,6 +478,11 @@ export const FRIENDS_MODULES = [
 export const STARTUP_SHARED_LIBS = [
   'apps/web/src/lib/schema-version',
   'apps/web/src/lib/write-journal',
+  'apps/web/src/ids', // générateur d'ids partagé : deps (démarrage) + pages Photos / Séances
+  'apps/web/src/lib/storage-maintenance', // nettoyage au démarrage + encart « Stockage plein »
+  'apps/web/src/lib/storage-space',
+  'apps/web/src/lib/plain', // copie sans proxy Alpine : stockage des séances + pages
+  'apps/web/src/lib/platform',
 ];
 export const LAZY_TRAINING_MODULES = [
   'training/import', // import Strong / Hevy (Profil)
@@ -490,6 +530,7 @@ export default defineConfig({
   },
   plugins: [
     compactPageHtml(),
+    pageIncludesDev(),
     stubUnusedSupabaseAuth(),
     stubNativeOnlyCapacitorWeb(),
     injectSwVersion(),

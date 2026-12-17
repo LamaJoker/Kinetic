@@ -8,7 +8,7 @@
 
 > Source de vérité produit/technique. Remplace le blueprint Codex (qui décrivait
 > un état du repo largement périmé : il listait en « à faire » des features déjà
-> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.55.0).
+> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.61.0).
 
 ## Livré de v9.28 à v9.37
 
@@ -178,6 +178,28 @@ Vérifié dans le journal git, `PRODUCT.md` et le code :
 - ✅ **v9.55.0 — Page Séances découpée** (QA-11) : `seances.page.ts` passe de 4 593 à
   moins de 1 800 lignes ; 13 tranches thématiques `pages/seances/*.ts` (interface
   `this: SeancesPage`), méthodes et gabarit inchangés ; garde-fou `seances-slices.test.ts`.
+- ✅ **v9.56.0 — Stockage plein guidé et fiabilité** (F9q, QA-08, QA-12, PERF-11) : encart
+  « Stockage plein » dans Séances (place occupée, photos à exporter, nettoyage sans
+  risque) ; échec des « récents » de nutrition signalé ; ids des pages via `ids.ts` ;
+  cache des séances invalidé par la restauration ; guide `docs/ops/MISE-EN-PRODUCTION.md`.
+- ✅ **v9.57.0 — Duplications retirées** (QA-14) : `lib/notify.ts` seul émetteur des
+  notifications, `lib/plain.ts` pour les copies sans proxy Alpine, `lib/platform.ts` pour
+  détecter l'app installée sans Capacitor ; garde-fou `qa14-duplication.test.ts`.
+- ✅ **v9.58.0 — Gabarit Séances découpé** : `seances.html` passe de 3 660 à moins de
+  1 000 lignes ; cinq blocs `pages/seances/*.html` recollés au build et en dev
+  (`apps/web/page-includes.ts`), HTML servi inchangé ; garde-fou `page-includes.test.ts`.
+- ✅ **v9.59.0 — Bilan 16 semaines actionnable** : boutons « +1 série » (muscle sous-entraîné
+  sans progrès) et « Essayer une variante » (exercice qui stagne) appliqués au modèle le plus
+  utilisé, annulables ; pas de nouvelle proposition sur un modèle ou un muscle ajusté depuis
+  moins de 14 jours (`reviewActions`, `applyReviewAction`).
+- ✅ **v9.60.0 — Semaine allégée (périodisation)** : proposée dans Séances après 6 semaines
+  d'entraînement d'affilée (2 séances ou plus) ; 7 jours où chaque séance est « Alléger »
+  (−10 %, une série de moins, marquée allégée), « Plus tard », « Arrêter »
+  (`deload.domain.ts`).
+- ✅ **v9.61.0 — Complexité 35 → 30 et comptes jetables** : six fonctions découpées
+  (synchro, charge proposée, bilan mensuel, semaine, rapport PDF), seuil ESLint à 30 ;
+  guide `docs/ops/MISE-EN-PRODUCTION.md` étape 7 (réglages Supabase sans code, étapes du
+  CAPTCHA Turnstile).
 
 ## À venir
 

@@ -11,6 +11,8 @@
 import { STORAGE_KEYS } from '@kinetic/core';
 import type { StoragePort } from '@kinetic/core';
 import type { WorkoutSession } from './types';
+import { notify } from '../notify';
+import { plain } from '../plain';
 
 export const ACTIVE_SESSION_KEY = STORAGE_KEYS.TRAINING_ACTIVE_SESSION;
 const SNAPSHOT_VERSION = 1;
@@ -47,11 +49,6 @@ export interface ActiveSessionSummary {
 function finiteOr(value: unknown, fallback: number): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-/** Copie JSON pure (supprime les proxys Alpine, prête pour IndexedDB). */
-function plain<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /** Instantané à enregistrer, ou null s'il n'y a pas de séance (→ effacement). */
@@ -216,15 +213,11 @@ export interface ActiveSessionWriterEvents {
 }
 
 function notifyActiveSession(kind: 'error' | 'success', message: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent(STORAGE_KEYS.EVENT_NOTIFY, {
-      detail: { kind, message, ...(kind === 'error' ? { duration: 10_000 } : {}) },
-    }),
-  );
+  notify(kind, message, kind === 'error' ? 10_000 : undefined);
 }
 
-const DEFAULT_EVENTS: Required<ActiveSessionWriterEvents> = {
+/** Réactions par défaut (messages) : reprises par une page qui ajoute les siennes. */
+export const ACTIVE_SESSION_EVENTS: Required<ActiveSessionWriterEvents> = {
   onFailure: (_err, consecutive) => {
     if (consecutive === 1 || consecutive % REWARN_EVERY === 0) {
       notifyActiveSession('error', ACTIVE_SESSION_UNSAVED_MESSAGE);
@@ -251,7 +244,7 @@ export function createActiveSessionWriter(
     set: (fn, ms) => setTimeout(fn, ms),
     clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
   },
-  events: ActiveSessionWriterEvents = DEFAULT_EVENTS,
+  events: ActiveSessionWriterEvents = ACTIVE_SESSION_EVENTS,
 ): ActiveSessionWriter {
   let handle: unknown = null;
   let queued: { snap: ActiveSessionSnapshot | null } | null = null;

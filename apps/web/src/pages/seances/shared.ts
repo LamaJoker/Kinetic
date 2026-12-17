@@ -11,6 +11,8 @@ import {
   parseHistoryPrefs,
   warmupSetsOf,
   workSetsOf,
+  parseDeloadStored,
+  type DeloadStored,
 } from '@kinetic/core';
 import {
   type Exercise,
@@ -18,7 +20,7 @@ import {
   type SetEntry,
   type WorkoutSession,
 } from '../../lib/training/types';
-import { UuidGenerator } from '@kinetic/adapters-web';
+import { newId } from '../../ids';
 export type Draft = {
   reps: number;
   weightKg: number;
@@ -37,10 +39,7 @@ export interface ExerciseGroup {
   exercises: Exercise[];
 }
 
-export const _idGen = new UuidGenerator();
-export function newId(): string {
-  return _idGen.newId();
-}
+export { newId };
 export function nowIso(): string {
   return new Date().toISOString();
 }
@@ -148,6 +147,23 @@ export function parseAdaptChoice(raw: unknown): AdaptChoice | null {
 }
 
 /** Choix mémorisé sur l'appareil (localStorage indisponible ou illisible : aucun). */
+/** Semaine allégée mémorisée (localStorage, comme le choix « Adapter la séance ? »). */
+export function readDeloadStored(): DeloadStored {
+  try {
+    return parseDeloadStored(JSON.parse(localStorage.getItem(STORAGE_KEYS.DELOAD_WEEK) ?? 'null'));
+  } catch {
+    return {};
+  }
+}
+
+export function writeDeloadStored(value: DeloadStored): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.DELOAD_WEEK, JSON.stringify(value));
+  } catch {
+    /* gardé pour cette visite seulement */
+  }
+}
+
 export function readAdaptChoice(): AdaptChoice | null {
   try {
     return parseAdaptChoice(JSON.parse(localStorage.getItem(STORAGE_KEYS.FORM_LIGHTEN) ?? 'null'));
