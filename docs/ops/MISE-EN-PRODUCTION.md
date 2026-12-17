@@ -4,7 +4,7 @@ Ces étapes touchent la base et le serveur de production : le code ne peut pas l
 place. Compte 20 minutes. Fais-les dans l'ordre et arrête-toi au premier résultat inattendu.
 
 Tout se fait depuis le **dashboard Supabase** (https://supabase.com/dashboard → ton projet).
-Seule l'étape 5 demande un terminal avec la CLI Supabase.
+L'étape 5 se lance depuis GitHub (onglet Actions).
 
 ---
 
@@ -66,7 +66,8 @@ Lance ces deux requêtes. **Les deux doivent répondre « No rows returned ».**
 ```sql
 -- Contraintes non validées (des lignes anciennes ne respectent pas une règle)
 select conrelid::regclass as table_concernee, conname
-from pg_constraint where not convalidated;
+from pg_constraint
+where not convalidated and connamespace = 'public'::regnamespace;
 ```
 
 ```sql
@@ -75,7 +76,9 @@ select relname from pg_class
 where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity;
 ```
 
-Si l'une renvoie des lignes, envoie-les-moi avant d'aller plus loin.
+Si l'une renvoie des lignes, envoie-les-moi avant d'aller plus loin. Les tables des schémas
+internes de Supabase (`realtime`, `auth`, `storage`…) ne sont pas concernées : la première
+requête ne regarde que le schéma `public`.
 
 Puis, si pg_cron est actif :
 
@@ -85,32 +88,54 @@ select jobname, schedule from cron.job;
 
 Attendu : `kinetic-purge-sync-tombstones` et `kinetic-purge-security-counters`.
 
+Si `cron.job` n'existe pas (« relation "cron.job" does not exist »), pg_cron n'était pas actif
+au moment des migrations : active-le (étape 3), puis programme les deux purges à la main.
+Relancer ces lignes ne crée pas de doublon :
+
+```sql
+select cron.schedule('kinetic-purge-sync-tombstones', '17 3 * * 0',
+                     'select public.purge_sync_tombstones()');
+select cron.schedule('kinetic-purge-security-counters', '23 4 * * *',
+                     'select public.purge_security_counters()');
+```
+
 ## Étape 5 : redéployer les fonctions serveur (obligatoire depuis la v9.50.0)
 
 La suppression de compte exige maintenant une connexion récente (moins de 10 minutes). La
 fonction serveur `delete-account` doit être redéployée pour que la règle s'applique.
 
-Dans un terminal, à la racine du dépôt (une seule fois : `npm i -g supabase` puis
-`supabase login`) :
+Tout se fait depuis GitHub, sans terminal.
 
-```bash
-supabase link --project-ref <ref-du-projet>   # la ref est dans l'URL du dashboard
-supabase secrets list                          # ALLOWED_ORIGINS et RATE_LIMIT_SECRET doivent y être
-```
+**A. Créer un jeton Supabase (une seule fois).** Sur https://supabase.com/dashboard/account/tokens
+→ **Generate new token** → nom `github-kinetic` → copie le jeton (il commence par `sbp_`).
+Il n'est affiché qu'une fois.
 
-S'il manque l'un des deux (remplace `<ton-site>` par ton domaine Vercel) :
+**B. Le donner à GitHub (une seule fois).** Dépôt `kinetic-vercel-ready` sur GitHub →
+**Settings** → **Secrets and variables** → **Actions** → **New repository secret**, deux fois :
 
-```bash
-supabase secrets set ALLOWED_ORIGINS=https://<ton-site>,capacitor://localhost,https://localhost
-supabase secrets set RATE_LIMIT_SECRET=$(openssl rand -hex 32)
-```
+| Name                    | Secret                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `SUPABASE_ACCESS_TOKEN` | le jeton `sbp_…` de l'étape A                                                  |
+| `SUPABASE_PROJECT_REF`  | l'identifiant du projet : le morceau après `/project/` dans l'URL du dashboard |
 
-Puis :
+**C. Lancer le déploiement.** Onglet **Actions** → à gauche **Fonctions Supabase** → bouton
+**Run workflow** à droite. « Adresse du site web » : l'adresse de ton site (ex.
+`https://kinetic.vercel.app`, sans `/` à la fin), ou **vide** s'il n'y a pas de site web →
+**Run workflow**.
 
-```bash
-supabase functions deploy delete-account
-supabase functions deploy report-error
-```
+Le workflow crée `RATE_LIMIT_SECRET` s'il manque (valeur aléatoire, jamais affichée), crée
+`ALLOWED_ORIGINS` s'il manque (applis Android et iPhone, plus le site saisi ; une valeur
+existante n'est jamais modifiée), puis déploie `delete-account` et `report-error`.
+
+Site web ajouté plus tard : dans Supabase, **Edge Functions** → **Secrets**, modifie
+`ALLOWED_ORIGINS` en ajoutant `https://<ton-site>,` au début.
+
+**D. Résultat.** Après 1 à 2 minutes, une coche verte et « Fonctions déployées » dans le
+résumé. Une croix rouge : ouvre la tâche, copie le message en rouge et envoie-le-moi.
+
+Tu peux aussi le faire en terminal avec la CLI Supabase (`supabase login`, puis
+`supabase functions deploy delete-account --use-api --remote=<ref>` et pareil pour
+`report-error`).
 
 Ne colle jamais la valeur d'un secret dans une discussion ou un fichier du dépôt.
 
