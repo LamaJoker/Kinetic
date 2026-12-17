@@ -18,6 +18,60 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '9.55.0',
+    date: '2026-12-17',
+    items: [
+      'Coulisses : l’écran Séances, le plus gros de l’app, est réorganisé en 13 parties claires.',
+      'Rien ne change à l’usage : mêmes boutons, mêmes calculs, mêmes données.',
+      'Les prochaines améliorations des séances seront plus rapides à faire et à vérifier.',
+    ],
+  },
+  {
+    version: '9.54.0',
+    date: '2026-12-17',
+    items: [
+      'Fiabilité : tous les tests automatiques de Kinetic sont maintenant vérifiés par TypeScript, comme l’app elle-même.',
+      'Un test mal écrit ne peut plus passer à tort : plusieurs centaines de données de test corrigées.',
+      'Aucun changement visible : cette version rend les prochaines plus sûres.',
+    ],
+  },
+  {
+    version: '9.53.0',
+    date: '2026-12-17',
+    items: [
+      'Nouveau « Bilan 16 semaines » (Progression › Volume) : les exercices qui stagnent vraiment, selon ton ancienneté.',
+      'Kinetic compare les charges qu’il t’a proposées à ce que tu as soulevé, et dit si elles sont trop prudentes ou trop dures.',
+      'Par muscle : ajouter des séries, changer de variante ou en retirer, selon ton volume et tes progrès.',
+    ],
+  },
+  {
+    version: '9.52.0',
+    date: '2026-12-17',
+    items: [
+      'Le coach fait son bilan (Récup › Lecture croisée) : conseils suivis ou non, et comment s’est passée la séance d’après.',
+      'Moins d’alertes : la ligne du coach n’apparaît sur l’accueil que quand elle propose quelque chose.',
+      '« Une idée, un souci ? » peut joindre ce bilan, sans date ni exercice, pour aider à régler le coach.',
+    ],
+  },
+  {
+    version: '9.51.0',
+    date: '2026-12-17',
+    items: [
+      'Accueil plus court : objectifs, tonnage et série sont réunis dans « Cette semaine », et les raccourcis tiennent dans une seule carte.',
+      'Tu suis un programme de 4 séances ? L’objectif de la semaine affiche maintenant 4, pas 3, et le bonus suit.',
+      'Le haut de l’accueil parle de ta journée : séance, forme, coach, programme et semaine. Rien n’a été retiré.',
+    ],
+  },
+  {
+    version: '9.50.0',
+    date: '2026-12-17',
+    items: [
+      'Restaurer une sauvegarde ne fait plus perdre les pesées, mensurations, photos et repas notés depuis : tout est fusionné.',
+      'Pour supprimer ton compte, Kinetic te demande de te reconnecter juste avant : personne ne peut le faire à ta place.',
+      'Une suppression faite depuis la sauvegarde reste supprimée, et l’annulation de la restauration marche toujours.',
+    ],
+  },
+  {
     version: '9.49.0',
     date: '2026-12-17',
     items: [

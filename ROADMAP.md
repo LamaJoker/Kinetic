@@ -8,7 +8,7 @@
 
 > Source de vérité produit/technique. Remplace le blueprint Codex (qui décrivait
 > un état du repo largement périmé : il listait en « à faire » des features déjà
-> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.49.0).
+> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.55.0).
 
 ## Livré de v9.28 à v9.37
 
@@ -146,6 +146,38 @@ Vérifié dans le journal git, `PRODUCT.md` et le code :
   par le téléphone, ticket GitHub) et comptage anonyme des écrans, facultatif et local ;
   workflow TestFlight prêt (inactif sans secrets Apple, `docs/testflight.md`) ; e2e : démo
   partagée (`tests/e2e/support/demo.ts`) et restauration complète de bout en bout.
+- ✅ **v9.50.0 — Compte et sauvegardes plus sûrs** : supprimer son compte demande une
+  connexion de moins de 10 minutes (claim `amr`, bouton « Me reconnecter » qui rouvre la
+  suppression) ; la restauration d'une sauvegarde fusionne clé par clé avec les règles de la
+  synchronisation (pesées, mensurations, photos et repas notés depuis la sauvegarde gardés,
+  suppressions respectées).
+- ✅ **v9.51.0 — Accueil plus léger** : un seul compteur de séances (« Cette semaine »),
+  dont l'objectif suit le programme suivi (4 prévues → « /4 », bonus de la semaine compris ;
+  `effectiveSessionTarget`) ; Objectifs semaine, tonnage et série réunis dans cette carte ;
+  pas de deuxième rangée de jours quand le programme affiche déjà la sienne ; raccourcis
+  dans une seule carte de 8 pastilles (dont « Tout voir ») ; fil des amis sous les
+  raccourcis. Aucune fonctionnalité retirée.
+- ✅ **v9.52.0 — Le coach rend des comptes** : bilan des conseils sur 90 jours
+  (`coach-outcomes.domain.ts`) à partir des données déjà gardées — niveau du jour, adaptation
+  choisie dans la séance, check-in du lendemain : conseils suivis ou non, séance suivante qui
+  tient la référence (e1RM à 2 % près), forme du lendemain, part de signaux sans conseil.
+  Affiché dans Récupération › Lecture croisée, joignable (case décochée par défaut, des
+  nombres seulement) au retour « Une idée, un souci ? » pour régler les seuils avec les
+  bêta-testeurs. Moins d'alertes : la ligne du coach n'apparaît sur l'accueil que si elle
+  change quelque chose (`coachOnHome`). Historique du coach gardé 120 jours.
+- ✅ **v9.53.0 — Bilan d'entraînement 16 semaines** (Progression › Volume,
+  `training-review.domain.ts`) : niveau tiré de l'historique (débutant < 6 mois,
+  intermédiaire < 24, avancé) qui règle le seuil de stagnation durable (6, 8 ou 12 semaines
+  sans nouveau meilleur) ; charges proposées rejouées séance par séance (`planNextLoad`
+  avec l'historique d'avant) et comparées à la série de tête réelle (atteintes, dépassées,
+  manquées ; calibrage par exercice) ; volume par muscle confronté au progrès de ses
+  exercices (ajouter, varier, réduire, garder).
+- ✅ **v9.54.0 — Tests vérifiés par TypeScript** (QA-06) : `tsconfig.tests.json` et
+  `pnpm typecheck:tests`, ajouté à `pnpm typecheck` (CI, pre-push) ; les 475 erreurs de type
+  des tests corrigées (mocks typés, données de test complètes), sans assouplir de règle.
+- ✅ **v9.55.0 — Page Séances découpée** (QA-11) : `seances.page.ts` passe de 4 593 à
+  moins de 1 800 lignes ; 13 tranches thématiques `pages/seances/*.ts` (interface
+  `this: SeancesPage`), méthodes et gabarit inchangés ; garde-fou `seances-slices.test.ts`.
 
 ## À venir
 

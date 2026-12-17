@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-9.49.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-9.55.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -35,12 +35,14 @@ Gratuite, sans publicité, utilisable hors ligne.
 - Montée en charge expliquée (« Pourquoi ce poids »), calculée sur la dernière séance du même modèle.
 - Records, plateaux détectés, techniques d'intensification (séries dégressives, rest-pause).
 - Évolution de chaque modèle dans le temps, muscles principaux et secondaires.
+- Bilan 16 semaines : vraie stagnation selon ton ancienneté, charges proposées comparées à ce que tu as soulevé, volume par muscle à ajuster.
 
 ### 🧠 Coach transversal
 
 - Croise charges, sommeil, fréquence cardiaque au repos, VFC, ressenti, nutrition et poids.
 - N'adapte la séance que si plusieurs signaux convergent : charges gardées, RPE −1, une série de moins.
 - « Pourquoi ? » distingue la **mesure**, la **déclaration** et l'**interprétation**, avec leur source et leur fiabilité.
+- Bilan des conseils suivis : la séance suivante a-t-elle tenu, la forme du lendemain ; l'accueil n'affiche le coach que s'il change quelque chose.
 
 ### 🥗 Nutrition
 
@@ -72,7 +74,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 
 - Visite guidée au premier lancement : les fonctionnalités phares, onglet par onglet.
 - « Tout Kinetic » : toutes les fonctionnalités en un écran, avec une recherche.
-- Accueil personnalisable : masque les cartes dont tu ne te sers pas.
+- Accueil allégé : une carte « Cette semaine » (objectif aligné sur ton programme), raccourcis regroupés ; cartes masquables.
 - Séries par muscle et par semaine selon ton objectif, et charges allégées à la reprise après une pause.
 
 ## ⌚ Santé et montres connectées
@@ -89,7 +91,8 @@ la main n'est jamais écrasée.
 ## 🔒 Vie privée
 
 - Tes données restent d'abord sur ton téléphone ; la synchronisation entre appareils est optionnelle.
-- Avec un compte, chaque utilisateur n'accède qu'à ses propres données.
+- Avec un compte, chaque utilisateur n'accède qu'à ses propres données ; supprimer le compte demande une connexion récente.
+- Restaurer une sauvegarde fusionne au lieu d'écraser : les pesées saisies depuis sont gardées.
 - La clé de ton compte Garmin ne quitte jamais l'appareil.
 - Rien n'est partagé avec tes amis sans ton accord.
 
@@ -105,7 +108,7 @@ d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface 
 | Application | Capacitor 8 : une base de code pour l'app Android et l'app iOS |
 | Interface   | Alpine.js, Tailwind CSS, TypeScript                            |
 | Données     | Stockage local en premier, synchronisation Supabase en option  |
-| Qualité     | Plus de 4 500 tests automatisés, accessibilité contrôlée       |
+| Qualité     | Près de 4 800 tests automatisés, vérifiés par TypeScript       |
 
 Le fonctionnement détaillé de chaque fonction est décrit dans [`PRODUCT.md`](PRODUCT.md), et
 l'historique des versions dans [`ROADMAP.md`](ROADMAP.md).
