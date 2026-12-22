@@ -119,15 +119,26 @@ export default [
 
   // ─── Fichiers de config (pas de projet TS) ───────────────────
   {
-    // page-includes.ts : outil de build (Node) importé par vite.config.ts ; typé via les
+    // page-includes.ts, csp.ts : outils de build (Node) importés par vite.config.ts ; typé via les
     // tests (tsconfig.tests.json), qui l'importent.
-    files: ['**/*.config.{js,mjs,ts}', 'scripts/**/*.{js,mjs}', 'apps/web/page-includes.ts'],
+    files: ['**/*.config.{js,mjs,ts}', 'scripts/**/*.{js,mjs}', 'apps/web/{page-includes,csp}.ts'],
     languageOptions: {
       globals: globals.node,
       parserOptions: { project: false },
     },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+
+  // ─── Lu par de vieux systèmes : syntaxe ES5 exigée ────────────
+  {
+    files: ['apps/web/public/compat.js'],
+    languageOptions: {
+      ecmaVersion: 5,
+      sourceType: 'script',
+      globals: globals.browser,
+      parserOptions: { project: false },
     },
   },
 
