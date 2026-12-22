@@ -8,7 +8,7 @@
 
 > Source de vérité produit/technique. Remplace le blueprint Codex (qui décrivait
 > un état du repo largement périmé : il listait en « à faire » des features déjà
-> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.99.2).
+> livrées et dépassées). Dernière vérification : **2026-12-17** (v9.99.4).
 
 ## Livré de v9.28 à v9.37
 
@@ -241,6 +241,11 @@ Vérifié dans le journal git, `PRODUCT.md` et le code :
 - [x] v9.99.0 : Accueil (forme en une question à la fois, journée avant semaine) et Progression (courbes avant les bilans, 2 objectifs d'abord)
 - [x] v9.99.1 : app installée par fichier (APK, IPA) : l'accueil prévient quand une nouvelle version est publiée ; numéro de version en bas du Profil
 - [x] v9.99.2 : données mieux protégées. App installée : liste de serveurs autorisés ; copie Google limitée aux sauvegardes, chiffrées ; reprise proposée après une réinstallation ; « Effacer » emporte les sauvegardes automatiques ; chaque page ne se charge plus deux fois
+- ✅ v9.99.3 : de la place dans l'app. Pages secondaires livrées par groupes
+  (`page-groups.ts`, −15 KiB gzip), copies de `index.html` propres au site retirées de l'app
+  installée (−0,5 Mo avant compression). Aucun changement à l'écran.
+- ✅ v9.99.4 : schémas des exercices. Les 132 exercices du catalogue ont un schéma (65 auparavant,
+  dont plusieurs empruntés à un exercice voisin), avec la position de départ et celle d'arrivée.
 
 ## À venir
 

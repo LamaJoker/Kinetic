@@ -22,6 +22,24 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '9.99.4',
+    date: '2026-12-22',
+    items: [
+      'Chaque exercice du catalogue a maintenant son schéma : 132 au lieu de 65.',
+      'Dans « Comment exécuter », le schéma alterne entre la position de départ et celle d’arrivée.',
+      'Hack squat, soulevé sumo, développé décliné, curl au pupitre… : ils ont leur propre dessin, avec le bon matériel.',
+    ],
+  },
+  {
+    version: '9.99.3',
+    date: '2026-12-22',
+    items: [
+      'App allégée : 30 fichiers inutiles retirés de l’application installée.',
+      'Moins de données au premier chargement : les écrans de l’app pèsent 12 % de moins.',
+      "Rien ne change à l'écran : cette version fait de la place pour les prochaines nouveautés.",
+    ],
+  },
+  {
     version: '9.99.2',
     date: '2026-12-22',
     items: [
@@ -46,24 +64,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       'Accueil : la forme du jour se note une question à la fois, dans une carte deux fois plus petite.',
       "Accueil : ta journée d'abord (séance, forme, routine, eau), puis ta semaine.",
       'Progression : les courbes arrivent bien plus haut, les bilans sont à la fin.',
-    ],
-  },
-  {
-    version: '9.98.0',
-    date: '2026-12-22',
-    items: [
-      "Séances : l'historique passe avant les courbes, et chaque ligne se lit en entier.",
-      "Mobilité et historique nutrition plus courts : l'essentiel d'abord, le reste d'une touche.",
-      'Des mots plus simples : « modèles » partout, « série » au lieu de « streak ».',
-    ],
-  },
-  {
-    version: '9.97.0',
-    date: '2026-12-22',
-    items: [
-      'Bilan du mois : deux fois plus court, dans un ordre logique, et le partage dès le premier écran.',
-      "Records : les 10 premiers d'abord, tous d'une touche. Récupération : la conclusion avant le détail.",
-      "« Retour » te ramène au même endroit, même si l'app s'est rechargée entre-temps.",
     ],
   },
 ];
