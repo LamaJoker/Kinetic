@@ -37,6 +37,14 @@ async function openDemo(page: Page): Promise<string[]> {
     if (/Alpine|CSP|is not defined/i.test(m.text()) && m.type() !== 'log') errors.push(m.text());
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Bannière « Installer Kinetic » (Safari iOS) écartée : elle recouvre le bas de l'écran.
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('kinetic:pwa:install-dismissed', String(Date.now()));
+    } catch {
+      /* noop */
+    }
+  });
   await page.goto(`${BASE}/onboarding`);
   await waitForApp(page);
   await clickDemoAndWaitForReload(page);
@@ -80,13 +88,13 @@ test.describe('Accueil et Profil allégés', () => {
     await week.getByRole('button', { name: 'Fermer' }).click();
     await expect(page.locator('#f-dashboard-1')).toBeHidden();
 
-    // Raccourcis : une carte, 8 pastilles, chacune mène à sa page.
+    // Raccourcis : une carte, 4 pastilles, chacune mène à sa page.
     const shortcuts = page.getByRole('navigation', { name: 'Raccourcis' });
-    await expect(shortcuts.locator('a')).toHaveCount(8);
+    await expect(shortcuts.locator('a')).toHaveCount(4);
     await expectNoSeriousAxe(page, '[data-home-week]');
     await expectNoSeriousAxe(page, '[data-home-shortcuts]');
-    await shortcuts.getByRole('link', { name: 'Minuteurs HIIT' }).click();
-    await expect(page).toHaveURL(/\/minuteurs$/);
+    await shortcuts.getByRole('link', { name: 'Records' }).click();
+    await expect(page).toHaveURL(/\/records$/);
     expect(errors).toEqual([]);
   });
 
@@ -165,7 +173,8 @@ test.describe('Accueil et Profil allégés', () => {
     await list.getByRole('button', { name: 'Replier' }).click();
     await expect(list.locator('.k-row').filter({ hasText: 'App débloquée' })).toHaveCount(0);
 
-    // Couleur d'accent sous Préférences.
+    // Vue « Réglages » : couleur d'accent sous Préférences.
+    await page.getByRole('button', { name: 'Réglages', exact: true }).click();
     const prefs = outlet.getByRole('heading', { name: 'Préférences', exact: true });
     const accent = outlet.getByText('Couleur d’accent').or(outlet.getByText("Couleur d'accent"));
     if (await accent.count()) expect(await yOf(accent.first())).toBeGreaterThan(await yOf(prefs));

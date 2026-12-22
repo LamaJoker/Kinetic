@@ -27,6 +27,11 @@ vi.mock('../../apps/web/src/lib/training/rest-alert.js', () => ({
   cancelRestAlert: vi.fn(async () => {}),
 }));
 
+import {
+  currentHistoryIdx,
+  forgetScroll,
+  rememberScroll,
+} from '../../apps/web/src/lib/nav-motion.js';
 import { seances } from '../../apps/web/src/pages/seances.page.js';
 import type { WorkoutSession, WorkoutTemplate } from '../../apps/web/src/lib/training/types.js';
 
@@ -109,15 +114,22 @@ describe('historique complet', () => {
     const sections = p.historySections();
     expect(sections[0]).toMatchObject({ key: '2026-11', label: 'Novembre 2026' });
     expect(sections[0]!.meta).toMatch(/^· \d+ séances$/);
-    // 30 séances rendues d'abord, la suite en approchant du bas.
-    expect(sections.reduce((n, g) => n + g.sessions.length, 0)).toBe(30);
+    // 8 séances rendues d'abord (un écran), la suite en approchant du bas.
+    expect(sections.reduce((n, g) => n + g.sessions.length, 0)).toBe(8);
     expect(p.historyHasMore()).toBe(true);
-    p.showMoreHistory();
-    p.showMoreHistory();
+    for (let i = 0; i < 3; i++) p.showMoreHistory();
     expect(p.historySections().reduce((n, g) => n + g.sessions.length, 0)).toBe(70);
     expect(p.historyHasMore()).toBe(false);
     // Mémoïsé : même tableau tant que rien ne change.
     expect(p.historySections()).toBe(p.historySections());
+  });
+
+  it('retour sur la page laissée plus bas : autant de séances d’emblée ; visite neuve : un écran', () => {
+    makePage(70).showMoreHistory(); // 38 affichées
+    rememberScroll(currentHistoryIdx(), 1800);
+    expect(makePage(70).historyShown).toBe(38);
+    forgetScroll(currentHistoryIdx());
+    expect(makePage(70).historyShown).toBe(8);
   });
 
   it('filtres par modèle avec leur nombre ; filtre mémorisé, calendrier filtré', () => {
@@ -212,15 +224,25 @@ describe('historique complet', () => {
     p.sessions = history(70);
     p.historyFilter = 'all';
     onSeen([{ isIntersecting: false }]);
-    expect(p.historyShown).toBe(30);
+    expect(p.historyShown).toBe(8);
     onSeen([{ isIntersecting: true }]);
-    expect(p.historyShown).toBe(60);
-    rafs.splice(0).forEach((cb) => cb()); // nouvelle mesure (toujours visible ?)
+    expect(p.historyShown).toBe(38);
+    const twoFrames = (): void => {
+      for (let i = 0; i < 2; i++) rafs.splice(0).forEach((cb) => cb());
+    };
+    twoFrames(); // nouvelle mesure (toujours visible ?)
     expect(io.unobserve).toHaveBeenCalledWith(sentinel);
     expect(io.observe).toHaveBeenCalledTimes(2);
     onSeen([{ isIntersecting: true }]);
     onSeen([{ isIntersecting: true }]); // tout est rendu : rien de plus
-    expect(p.historyShown).toBe(90);
+    expect(p.historyShown).toBe(98);
+    // Autre tri : la liste raccourcit, son bas déjà à l'écran est mesuré de nouveau.
+    twoFrames();
+    io.observe.mockClear();
+    p.showHistoryBy('date');
+    expect(p.historyShown).toBe(8);
+    twoFrames();
+    expect(io.observe).toHaveBeenCalledTimes(1);
     p._observeHistoryEnd(); // déjà en place : pas de second observateur
     expect(IntersectionObserver).toHaveBeenCalledTimes(1);
     p.destroy();

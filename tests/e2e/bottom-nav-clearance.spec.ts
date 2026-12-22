@@ -90,6 +90,8 @@ async function measure(page: Page): Promise<Clearance> {
           const before = doc.scrollHeight;
           window.scrollTo(0, before);
           await new Promise((r) => setTimeout(r, 250));
+          // Historique des séances : la suite s'ajoute en approchant du bas.
+          if (document.getElementById('seances-history-more')?.offsetHeight) return false;
           return doc.scrollHeight === before && window.scrollY + window.innerHeight >= before - 1;
         }),
       { timeout: 10_000 },
@@ -128,6 +130,8 @@ async function measure(page: Page): Promise<Clearance> {
       if (el.children.length > 0 && !LEAVES.has(el.tagName.toUpperCase())) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+      // Contenu d'un bloc replié (<details> fermé) : il a une géométrie, mais n'est pas affiché.
+      if (el.closest('details:not([open])') && !el.closest('summary')) continue;
       if (el.getClientRects().length === 0 || el.closest('[aria-hidden="true"]')) continue;
       const r = clipped(el);
       if (!r || r.width < 2 || r.height < 2) continue;

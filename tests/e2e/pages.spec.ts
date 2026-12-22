@@ -78,6 +78,13 @@ async function goto(page: Page, path: string, skipOnboarding = true): Promise<vo
 }
 
 async function checkPage(page: Page, path: string, problems: Problems): Promise<void> {
+  // Vraie page affichée : le squelette de chargement remplit déjà l'écran (machine lente).
+  // Une page en erreur (« Impossible de charger… », 404) n'a pas de titre et échoue toujours.
+  await page
+    .locator('#app-outlet :is(h1, h2):visible')
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .catch(() => undefined);
   const report = await page.evaluate(() => {
     const outlet = document.getElementById('app-outlet');
     const visibleText = outlet ? outlet.innerText : '';
@@ -215,7 +222,8 @@ test.describe('Parcours fonctionnels', () => {
     // Écran de téléphone : la coupure de la cascade ne vaut que sous 768 px.
     await page.setViewportSize({ width: 390, height: 844 });
     await goto(page, '/achievements');
-    await expect(page.locator('.k-medal-emoji').first()).toBeAttached();
+    // Un écran de médailles d'abord, le catalogue entier aussitôt après.
+    await expect.poll(() => page.locator('.k-medal-emoji').count()).toBeGreaterThan(20);
     const report = await page.evaluate(() => {
       const lists = [...document.querySelectorAll('.k-stagger')];
       const medals = [...document.querySelectorAll<HTMLElement>('.k-medal-emoji')];
@@ -258,7 +266,8 @@ test.describe('Parcours fonctionnels', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await goto(page, '/achievements');
-    await expect(page.locator('.k-medal-emoji').first()).toBeAttached();
+    // Un écran de médailles d'abord, le catalogue entier aussitôt après.
+    await expect.poll(() => page.locator('.k-medal-emoji').count()).toBeGreaterThan(20);
     const grid = await page.evaluate(() => {
       const cards = [...document.querySelectorAll<HTMLElement>('.k-stagger > .k-card')];
       return {

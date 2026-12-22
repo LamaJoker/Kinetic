@@ -22,48 +22,48 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '9.91.0',
+    date: '2026-12-22',
+    items: [
+      "Poids : « + Pesée ou objectif » ouvre la saisie juste en dessous, au lieu de t'envoyer sous la courbe.",
+      "Nutrition : le journal du jour d'abord. Protéines par repas, rappel du soir, besoins et répartition sont sous « Réglages et repères ».",
+      "iPhone : l'écran ne se recharge plus tout seul pendant que tu l'utilises, et l'historique de Séances se charge toujours en entier.",
+    ],
+  },
+  {
+    version: '9.90.0',
+    date: '2026-12-22',
+    items: [
+      "Mensurations : la page montre d'abord tes résultats. « + Mesures » ouvre la saisie juste en dessous, et la referme.",
+      "Séances et Succès : la page s'affiche plus vite, puis le reste de la liste arrive tout seul.",
+      'Saisie de plusieurs dates : le formulaire de mensurations reste ouvert après chaque enregistrement.',
+    ],
+  },
+  {
+    version: '9.89.0',
+    date: '2026-12-21',
+    items: [
+      'Accueil : quatre raccourcis au lieu de huit. Le bouton en haut de la page ouvre toujours la liste de toutes les fonctionnalités.',
+      'Séances : programmes, progression, records, outils, chargement de barre et minuteurs sont réunis au même endroit.',
+      "Séances : tes courbes par exercice passent au-dessus de l'historique, plus besoin de tout faire défiler pour les voir.",
+    ],
+  },
+  {
+    version: '9.88.0',
+    date: '2026-12-21',
+    items: [
+      "Profil : trois vues en haut de la page, Moi, Réglages et Données, au lieu d'une longue page où tout se mélangeait.",
+      'Réglages : apparence, rappels, santé et Garmin. Données : compte, synchronisation, exports et suppression.',
+      "Moi : ton niveau, ton objectif, tes amis et tes récompenses. Programmes et Outils se trouvent maintenant dans l'onglet Séances.",
+    ],
+  },
+  {
     version: '9.87.0',
     date: '2026-12-21',
     items: [
       "Retour : la page se rouvre là où tu l'avais laissée, au lieu de repartir tout en haut.",
       "Barre du bas : l'onglet reste allumé sur toutes ses pages. Records ou Programmes sont dans Séances, Amis ou Succès dans Profil.",
       "Séances : Programmes, Progression, Records et Outils s'ouvrent directement depuis l'onglet.",
-    ],
-  },
-  {
-    version: '9.86.0',
-    date: '2026-12-21',
-    items: [
-      "Le bouton retour d'Android et celui du navigateur ferment la fenêtre ouverte au lieu de quitter la page : tu ne perds plus ta saisie.",
-      "La mesure d'angle avec le téléphone (tests de mobilité) fonctionne aussi depuis le site : un réglage bloquait le capteur de mouvement.",
-      "Une nouvelle version n'est publiée qu'une fois tous les contrôles automatiques réussis.",
-    ],
-  },
-  {
-    version: '9.85.0',
-    date: '2026-12-21',
-    items: [
-      "Le bouton qui lance la recherche d'un code-barres s'annonce « Chercher ce code-barres » : un lecteur d'écran ne le confond plus avec l'onglet Chercher.",
-      'Huit tests instables ont été corrigés à la source, dont plusieurs parcours vérifiés avec le moteur de Safari (iPhone).',
-      "La synchronisation entre deux téléphones est vérifiée aussi quand la synchro automatique récupère une séance plus tôt que prévu : rien n'est perdu.",
-    ],
-  },
-  {
-    version: '9.84.0',
-    date: '2026-12-21',
-    items: [
-      "Les champs de saisie portent désormais un nom : le navigateur peut mieux proposer la saisie automatique et les lecteurs d'écran s'y retrouvent.",
-      "Chrome ne signale plus aucune alerte sur les pages de l'application, et un contrôle automatique sur onze pages empêche d'en réintroduire.",
-      "En pause, le décompte de la routine mobilité et du minuteur se fige à la seconde près, au lieu de bouger encore d'une seconde.",
-    ],
-  },
-  {
-    version: '9.83.0',
-    date: '2026-12-21',
-    items: [
-      "Séances et Progression s'ouvrent sans à-coup : l'historique et les onglets ne préparent plus en cachette ce que tu n'as pas ouvert.",
-      "« + Mesures » amène toujours le premier champ à l'écran, même tapé dès l'arrivée sur la page.",
-      'Une page ouverte ne revient plus en haut toute seule si tu as déjà commencé à la faire défiler.',
     ],
   },
 ];

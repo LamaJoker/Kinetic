@@ -91,7 +91,7 @@ export const APP_MAP: readonly AppSection[] = [
         title: 'Minuteurs',
         hint: 'EMOM, AMRAP, Tabata, intervalles',
         href: '/minuteurs',
-        where: 'Accueil',
+        where: 'Séances › Minuteurs',
         keywords: ['minuteur', 'chrono', 'hiit', 'tabata', 'emom', 'amrap', 'cardio', 'timer'],
       },
       {
@@ -99,7 +99,7 @@ export const APP_MAP: readonly AppSection[] = [
         title: 'Chargement de barre',
         hint: 'Quels disques mettre de chaque côté',
         href: '/plates',
-        where: 'Accueil',
+        where: 'Séances › Chargement',
         keywords: ['disque', 'barre', 'charge', 'plaque'],
       },
       {
@@ -266,7 +266,7 @@ export const APP_MAP: readonly AppSection[] = [
         title: 'Personnaliser l’accueil',
         hint: 'Masquer les cartes dont tu ne te sers pas (eau, muscles, défi…)',
         href: '/?personnaliser=1',
-        where: 'Bas de l’accueil, ou Profil › Préférences',
+        where: 'Bas de l’accueil, ou Profil › Réglages',
         keywords: ['accueil', 'cartes', 'masquer', 'cacher', 'tableau de bord', 'simplifier'],
       },
       {

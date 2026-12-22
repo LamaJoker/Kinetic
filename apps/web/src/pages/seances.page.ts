@@ -91,7 +91,7 @@ import { contextMenuSlice } from './seances/context-menu';
 import { draftSteppersSlice } from './seances/draft-steppers';
 import { exerciseHistorySlice } from './seances/exercise-history';
 import { gymModeSlice } from './seances/gym-mode';
-import { historySlice } from './seances/history';
+import { historySlice, initialHistoryShown } from './seances/history';
 import { lastTimeSlice } from './seances/last-time';
 import { loadPlanSlice, normalizeLoadCaps } from './seances/load-plan';
 import { measureTimerSlice } from './seances/measure-timer';
@@ -112,7 +112,6 @@ import {
   type CoachLib,
   type WhyRow,
   _readGymMode,
-  HISTORY_PAGE,
   _afterShow,
   _userMovedOn,
   _readHistoryPrefs,
@@ -1202,7 +1201,7 @@ export function seances() {
     /** Sections de la liste : par mois (« Novembre 2026 ») ou par modèle. */
     historyGroup: 'date' as HistoryGrouping,
     /** Séances rendues (rendu progressif : la suite en approchant du bas). */
-    historyShown: HISTORY_PAGE,
+    historyShown: initialHistoryShown(),
 
     // ─── Évolution du modèle filtré : force, volume, reps, RPE ──────────────
 
@@ -1231,15 +1230,30 @@ export function seances() {
           if (!entries.some((e) => e.isIntersecting) || !this.historyHasMore()) return;
           this.showMoreHistory();
           // Toujours visible après l'ajout (grand écran) : nouvelle mesure.
-          requestAnimationFrame(() => {
-            io.unobserve(el);
-            io.observe(el);
-          });
+          this._recheckHistoryEnd();
         },
         { rootMargin: '600px 0px' },
       );
       io.observe(el);
       historyIo = io;
+    },
+
+    /**
+     * Mesure de nouveau le bas de l'historique. L'observateur ne signale que les CHANGEMENTS :
+     * si la liste raccourcit alors que son bas était déjà à l'écran, il se tairait et la suite
+     * ne viendrait plus seule. Deux images : le temps qu'Alpine redessine la liste.
+     */
+    _recheckHistoryEnd(): void {
+      const io = historyIo;
+      const el = io && document.getElementById('seances-history-more');
+      if (!io || !el) return;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (historyIo !== io) return; // page quittée
+          io.unobserve(el);
+          io.observe(el);
+        }),
+      );
     },
 
     /** Historique en liste ou en calendrier du mois (chargé à la demande). */
