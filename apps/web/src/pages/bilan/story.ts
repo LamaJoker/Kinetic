@@ -6,18 +6,23 @@
  * d'avance ; on tourne les pages soi-même.
  */
 import { recapStory, type RecapSummary, type StorySlide } from '@kinetic/core';
-import { hapticLight } from '../../lib/haptics';
+import { hapticLight, hapticSuccess } from '../../lib/haptics';
+import { prefersReducedMotion } from '../../lib/nav-motion';
 import { markYearStorySeen } from '../../lib/recap-teaser';
+import { barbellSvg, LIFT_S, lifterSvg, playLift, poseAt } from './barbell-scene';
 
 export interface StoryHost {
   recap: RecapSummary | null;
   story: StorySlide[];
   storyIndex: number;
   storyPaused: boolean;
+  /** Dernière page tournée vers l'avant : le disque arrive ; en arrière, il est déjà posé. */
+  storyForward: boolean;
   _storyFrom: HTMLElement | null;
   _heldAt: number;
   name(id: string): string;
   storyGo(step: number): void;
+  storyPlates(): StorySlide[];
   closeStory(): void;
   $nextTick?: (cb: () => void) => void;
 }
@@ -32,6 +37,7 @@ export function storySlice() {
     story: [] as StorySlide[],
     storyIndex: 0,
     storyPaused: false,
+    storyForward: true,
     _storyFrom: null as HTMLElement | null,
     _heldAt: 0,
 
@@ -74,11 +80,48 @@ export function storySlice() {
       return `height: ${Math.max(4, b.pct)}%`;
     },
 
+    /** Pages dont le disque est sur la barre : jusqu'à celle affichée comprise. */
+    storyPlates(this: StoryHost): StorySlide[] {
+      return this.story.slice(0, this.storyIndex + 1).filter((p) => p.plate);
+    },
+    /** La barre chargée ; à la dernière page, l'athlète prêt à la soulever. */
+    storyScene(this: StoryHost): string {
+      const tones = this.storyPlates().map((p) => p.tone);
+      const slide = this.story[this.storyIndex];
+      if (slide?.end) return lifterSvg(tones, poseAt(prefersReducedMotion() ? LIFT_S : 0));
+      return barbellSvg(tones, this.storyForward && !!slide?.plate);
+    },
+    storyRackClass(this: StoryHost): string {
+      return this.story[this.storyIndex]?.end ? 'is-lift' : '';
+    },
+    /** Disque plus petit quand la page a autre chose à montrer dessous. */
+    storyFaceClass(p: StorySlide): string {
+      const more = p.rows.length > 0 || p.bars.length > 0 || p.muscles;
+      return `k-recap-${p.tone}${more ? ' is-small' : ''}`;
+    },
+    /** Texte du disque : plus petit quand il est long (nom entier, ou un mot qui déborderait). */
+    storyTextClass(p: StorySlide): string {
+      const long = p.big
+        ? p.big.length > 4
+        : p.title.length > 14 || p.title.split(/\s/).some((w) => w.length > 9);
+      return long ? 'is-long' : '';
+    },
+    /** Le disque touche le collier : petit « clac » dans la main. */
+    storyClank(): void {
+      hapticLight();
+    },
+
     storyGo(this: StoryHost, step: number): void {
       const next = this.storyIndex + step;
       if (next < 0 || next >= this.story.length) return;
+      this.storyForward = step > 0;
       this.storyIndex = next;
       this.storyPaused = false;
+      if (this.story[next]?.end && !prefersReducedMotion())
+        this.$nextTick?.(() => {
+          const rack = document.querySelector('.k-story-rack');
+          if (rack) playLift(rack, () => this.storyPaused, hapticSuccess);
+        });
     },
     storyKey(this: StoryHost, e: KeyboardEvent): void {
       if (!this.story.length) return;

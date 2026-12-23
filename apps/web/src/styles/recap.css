@@ -41,7 +41,11 @@
       rgb(var(--k-recap-b, var(--k-info)) / 0) 70%
     );
 }
-/* Teintes par carte : turquoise, violet, ambre (accent corail par défaut). */
+/* Teintes par carte : turquoise, violet, ambre (accent corail par défaut ; nommé pour un
+   disque posé sur une page d'une autre couleur). */
+.k-recap-coral {
+  --k-recap-a: var(--kinetic-neon);
+}
 .k-recap-teal {
   --k-recap-a: var(--k-success);
   --k-recap-b: var(--kinetic-neon);
@@ -144,9 +148,90 @@
 .k-story-bar.is-done i {
   transform: none;
 }
-.k-story-big {
-  font-size: clamp(4.5rem, 24vw, 7rem);
+/* Disque vu de face : jante de la couleur de la page, statistique au centre. */
+.k-story-face {
+  --d: min(17rem, 68vw, 34vh);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: var(--d);
+  height: var(--d);
+  margin-top: 1rem;
+  padding: calc(var(--d) * 0.12);
+  border-radius: 50%;
+  overflow-wrap: anywhere;
+  background: radial-gradient(
+    closest-side,
+    #1a1e30 77%,
+    #05060c 78% 80%,
+    rgb(var(--k-recap-a)) 81% 95%,
+    rgb(var(--k-recap-a) / 0.6) 96%
+  );
+  box-shadow: 0 18px 40px -12px rgb(var(--k-recap-a) / 0.6);
+}
+/* Page avec une liste, des barres ou une silhouette dessous : disque plus petit. */
+.k-story-face.is-small {
+  --d: min(14rem, 25vh);
+}
+.k-story-map {
+  width: min(9rem, 16vh);
+  margin-top: 0.75rem;
+}
+.k-story-face small {
+  font-size: calc(var(--d) * 0.14);
+  line-height: 1.2;
+}
+.k-story-face :empty {
+  display: none;
+}
+.k-story-face b {
+  font-size: calc(var(--d) * 0.085);
+  line-height: 1.2;
+}
+.k-story-face .k-recap-big {
+  font-size: calc(var(--d) * 0.3);
   color: rgb(var(--k-recap-a));
+}
+.k-story-face .k-recap-big.is-long {
+  font-size: calc(var(--d) * 0.21);
+}
+.k-story-face .k-recap-name {
+  font-size: calc(var(--d) * 0.14);
+}
+.k-story-face .k-recap-name.is-long {
+  font-size: calc(var(--d) * 0.092);
+}
+.k-story-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.k-story-chips li {
+  padding: 0.25rem 0.625rem;
+  border-radius: 99px;
+  background: rgb(var(--k-recap-a) / 0.22);
+}
+/* La barre, puis l'athlète (dessin : pages/bilan/barbell-scene.ts). */
+.k-story-rack {
+  flex: none;
+  width: 100%;
+  max-width: 26rem;
+  height: min(5.5rem, 13vh);
+  margin: 0.75rem auto 0.5rem;
+}
+.k-story-rack.is-lift {
+  flex-shrink: 1;
+  height: min(20rem, 34vh);
+  min-height: 7rem;
+}
+.ks-plate,
+.ks-top {
+  fill: rgb(var(--k-recap-a));
 }
 .k-story-title {
   font-size: clamp(2.25rem, 11vw, 3.25rem);
@@ -185,6 +270,44 @@
   }
   .k-story-page > .k-story-month {
     animation: k-story-grow 900ms var(--k-ease) 700ms backwards;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .k-story-page > .k-story-face {
+    animation: k-story-drop 900ms linear backwards;
+  }
+  .ks-plate.is-new {
+    animation: k-story-load 520ms cubic-bezier(0.5, 0, 0.9, 0.6) 1.6s backwards;
+  }
+}
+/* Chute libre puis deux rebonds de plus en plus courts. */
+@keyframes k-story-drop {
+  from {
+    transform: translateY(-85vh) rotate(-50deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  50%,
+  78%,
+  to {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  64% {
+    transform: translateY(-1.75rem) rotate(4deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+  }
+  89% {
+    transform: translateY(-0.4rem);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+  }
+}
+@keyframes k-story-load {
+  from {
+    opacity: 0;
+    transform: translateX(110px);
+  }
+  30% {
+    opacity: 1;
   }
 }
 @keyframes k-story-bar {
