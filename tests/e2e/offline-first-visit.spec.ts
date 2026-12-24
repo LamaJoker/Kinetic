@@ -3,7 +3,9 @@
  * worker (public/sw.js) copie toute une version, ou garde la précédente entière.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { expectFigure } from './support/figure';
 import { ownSite, type OwnSite } from './support/own-site';
+import { exerciseSearch } from './support/pick-exercise';
 
 let site: OwnSite;
 test.beforeEach(async () => {
@@ -66,7 +68,7 @@ const unreadableFiles = (page: Page) =>
     return files.filter((_, i) => !found[i]);
   });
 
-test('une visite, puis plus de réseau : pages jamais ouvertes et base d’aliments', async ({
+test('une visite, puis plus de réseau : pages jamais ouvertes, aliments, exercice en 3D', async ({
   page,
 }) => {
   await firstVisit(page);
@@ -82,6 +84,12 @@ test('une visite, puis plus de réseau : pages jamais ouvertes et base d’alime
   await sheet.getByRole('button', { name: 'Chercher', exact: true }).click();
   await sheet.getByRole('textbox', { name: 'Rechercher un aliment' }).fill('chocolatine');
   await expect(sheet.getByRole('button', { name: /^Pain au chocolat/ })).toBeVisible();
+  // Fiche d'un exercice jamais ouverte : le mannequin et ses mouvements sont déjà là.
+  await page.goto(`${site.url}/seances`);
+  await page.getByRole('button', { name: /^Séance libre Commencer/ }).click();
+  await exerciseSearch(page).fill('squat barre');
+  await page.getByRole('button', { name: 'Voir le geste : Squat barre' }).click();
+  await expectFigure(page.locator('.k-ill canvas').filter({ visible: true }));
 });
 
 test('connecté sans Internet : l’app s’ouvre quand même, en quelques secondes', async ({
@@ -110,6 +118,7 @@ test('mise à jour coupée en route : l’ancienne version reste entière, la su
   page,
   context,
 }) => {
+  test.slow();
   await firstVisit(page);
 
   site.refuse(/\/kinetic-v[^/]+\.json$/);
@@ -123,10 +132,15 @@ test('mise à jour coupée en route : l’ancienne version reste entière, la su
   await expect(title(page, 'Programmes')).toBeVisible();
   expect(await mainScript(page)).not.toContain('-suite.js');
 
+  // Page au repos : si l'ancien service worker travaille encore quand le suivant est prêt, Chrome
+  // ne fait la relève que 30 s plus tard. Sur un vrai réseau, la copie prend plus d'une seconde.
+  await page.waitForTimeout(1500);
   site.start();
   site.refuse(null);
   await expect.poll(() => installOutcome(page), { timeout: 20_000 }).toBe('installed');
-  // Le service worker suivant prend la main dès que plus aucune page n'occupe l'ancien.
+  // Attendre la relève : sous Playwright, une page ouverte pendant qu'elle a lieu reste parfois
+  // bloquée (jamais dans un Chrome sans outil attaché).
+  await expect.poll(() => activeVersion(page), { timeout: 40_000 }).toMatch(/-suite-static$/);
   await page.close();
   site.stop();
   const later = await context.newPage();

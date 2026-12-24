@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.7.3-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.8.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -23,15 +23,16 @@ Gratuite, sans publicité, utilisable hors ligne.
 | :-----------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
 | <img src="docs/screenshots/01-accueil.jpg" width="200" alt="Accueil : séance du jour et forme du jour"> | <img src="docs/screenshots/02-seances.jpg" width="200" alt="Séances : 7 derniers jours, reprendre, modèles, générer"> | <img src="docs/screenshots/03-nutrition.jpg" width="200" alt="Nutrition : anneaux calories et macros, ajouter un repas"> | <img src="docs/screenshots/04-lecture-croisee.jpg" width="200" alt="Récupération : forme sur 30 jours et lecture croisée du coach"> |
 
-|                                           Progression                                            |                                         Poids corporel                                         |                                         Fil des amis                                          |
-| :----------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: |
-| <img src="docs/screenshots/05-progression.jpg" width="200" alt="Courbe e1RM par type de séance"> | <img src="docs/screenshots/06-corps.jpg" width="200" alt="Poids actuel, tendance et objectif"> | <img src="docs/screenshots/07-amis.jpg" width="200" alt="Amis : records et séances des amis"> |
+|                                           Progression                                            |                                         Poids corporel                                         |                                         Fil des amis                                          |                                                           Exercices en 3D                                                           |
+| :----------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/05-progression.jpg" width="200" alt="Courbe e1RM par type de séance"> | <img src="docs/screenshots/06-corps.jpg" width="200" alt="Poids actuel, tendance et objectif"> | <img src="docs/screenshots/07-amis.jpg" width="200" alt="Amis : records et séances des amis"> | <img src="docs/screenshots/08-exercice-3d.jpg" width="200" alt="Fiche du squat : mannequin en 3D, muscles en couleur et consignes"> |
 
 ## ✨ Ce que fait Kinetic
 
 ### 🏋️ Entraînement
 
 - Modèles de séances, séance libre ou générée, échauffement ciblé, minuteur de repos, mode salle.
+- Les 244 exercices en 3D : un mannequin fait le geste, muscles travaillés en couleur, à tourner du doigt, même hors ligne.
 - Montée en charge expliquée (« Pourquoi ce poids »), calculée sur la dernière séance du même modèle.
 - Records, plateaux détectés, techniques d'intensification (séries dégressives, rest-pause).
 - Évolution de chaque modèle dans le temps, muscles principaux et secondaires.
