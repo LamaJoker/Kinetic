@@ -9,8 +9,9 @@ import {
   generateWorkout,
   encodeWorkout,
   buildShareUrl,
+  recentExerciseIds,
+  replaceExercise,
   suggestSubstitutions,
-  getExerciseCues,
   workSetsOf,
   isOneSided,
   otherSidesId,
@@ -22,7 +23,6 @@ import {
   type LastPerformance,
   type WorkoutFocus,
   type SubstitutionResult,
-  type ExerciseCues,
   normalizeGoals,
   type PlateauDismissals,
   type StrengthGoal,
@@ -77,7 +77,7 @@ import { cancelRestAlert } from '../lib/training/rest-alert';
 import { hapticMedium, hapticSuccess } from '../lib/haptics';
 import { prefersReducedMotion } from '../lib/nav-motion';
 import { sessionShareSheet } from '../lib/session-share-sheet';
-import { exerciseIllustrations } from '../lib/exercise-illustrations';
+import { hasIllustration } from '../lib/exercise-drawings';
 import {
   type ActiveSessionSnapshot,
   type ActiveSessionWriter,
@@ -87,6 +87,7 @@ import {
   isActiveSessionStale,
   loadActiveSession,
   restoreActiveSession,
+  sessionSpan,
   snapshotActiveSession,
   summarizeActiveSession,
   writeActiveSession,
@@ -103,7 +104,7 @@ import { historySlice, initialHistoryShown } from './seances/history';
 import { lastTimeSlice } from './seances/last-time';
 import { loadPlanSlice, normalizeLoadCaps } from './seances/load-plan';
 import { measureTimerSlice } from './seances/measure-timer';
-import { pastSessionsSlice } from './seances/past-sessions';
+import { pastSessionsSlice, type Undo } from './seances/past-sessions';
 import { progressSlice } from './seances/progress';
 import { targetsSlice } from './seances/targets';
 import { todaySlice } from './seances/today';
@@ -168,8 +169,6 @@ export function seances() {
   return {
     // « Partager en image » (fin de séance, historique) : lib/session-share-sheet.ts
     ...sessionShareSheet(),
-    // Schémas d'exercices (consignes, choix d'exercice) : lib/exercise-illustrations.ts
-    ...exerciseIllustrations(),
     // Méthodes par thème (./seances/*.ts) ; l'état reste ci-dessous.
     ...coachAdaptSlice(),
     ...contextMenuSlice(),
@@ -243,6 +242,8 @@ export function seances() {
     _strengthGoals: [] as StrengthGoal[],
 
     nowMs: Date.now(),
+    /** Minute en cours : pour ce qui n'a pas à être refait à chaque seconde (bilan des 7 jours). */
+    nowMin: Math.floor(Date.now() / 60_000),
     tickHandle: null as number | null,
     restEndsAtMs: 0,
     restPresetSec: 90,
@@ -259,6 +260,8 @@ export function seances() {
     draftIntensity: null as IntensityKind | null,
     /** Exercice + nombre de séries de travail pour lequel le brouillon a été pré-rempli. */
     _draftKey: '',
+    /** Charge et reps tapées mais pas validées, par série : retrouvées en y revenant. */
+    _draftTyped: {} as Record<string, { weightKg: number; reps: number }>,
     /** Lecture du coach transversal (null : pas de séance en cours, ou pas encore lue). */
     coach: null as Synthese | null,
     _coachLib: null as CoachLib | null,
@@ -310,17 +313,17 @@ export function seances() {
       rpeShown: number;
       keep: boolean;
     } | null,
-    /** Charge × reps pré-remplies (« 80:8 ») : un objectif changé ne remplace que ça. */
-    _draftFill: '',
+    /** Charge × reps pré-remplies (« 80:8 », au départ celles de `draft`) : seules remplacées d'office. */
+    _draftFill: '40:8',
 
     /** Ouvre/ferme le panneau de consignes d'un exercice. */
     toggleCues(exerciseId: string): void {
       this.cuesFor = this.cuesFor === exerciseId ? null : exerciseId;
     },
 
-    /** Consignes de forme d'un exercice (null si non documenté). */
-    cues(exerciseId: string): ExerciseCues | null {
-      return getExerciseCues(exerciseId);
+    /** Fiche « Comment exécuter » (components/exercise-guide) : tout le catalogue en a une. */
+    hasGuide(exerciseId: string): boolean {
+      return hasIllustration(exerciseId);
     },
 
     // ─── Substitution ────────────────────────────────────────
@@ -335,26 +338,16 @@ export function seances() {
       }
       const target = this.exercises.find((e) => e.id === exerciseId);
       if (!target) return;
-      const candidates = this.exercises.map((ex) => ({
-        id: ex.id,
-        name: ex.name,
-        muscles: ex.muscles,
-        equipment: ex.equipment ? [ex.equipment] : [],
-      }));
       this.substitutionResults = suggestSubstitutions({
-        target: {
-          id: target.id,
-          name: target.name,
-          muscles: target.muscles,
-          equipment: target.equipment ? [target.equipment] : [],
-        },
-        candidates,
-        limit: 3,
+        target,
+        candidates: this.exercises,
+        exclude: this.currentEntries.map((e) => e.exerciseId),
+        done: recentExerciseIds(this.sessions),
       });
       this.substitutionFor = exerciseId;
     },
 
-    /** Remplace un exo dans la séance courante en gardant les sets déjà faits. */
+    /** Remplace un exercice ; ses séries déjà faites restent sur lui (replaceExercise). */
     applySubstitution(oldExerciseId: string, newExerciseId: string): void {
       if (!this.currentSession) return;
       const replacement = this.exercises.find((e) => e.id === newExerciseId);
@@ -367,11 +360,9 @@ export function seances() {
       }
       this.currentSession = {
         ...this.currentSession,
-        entries: this.currentSession.entries.map((e) =>
-          e.exerciseId === oldExerciseId ? { ...e, exerciseId: newExerciseId } : e,
-        ),
+        entries: replaceExercise(this.currentSession.entries, oldExerciseId, newExerciseId),
       };
-      if (this.activeExerciseId === oldExerciseId) this.setActiveEntry(newExerciseId);
+      this.setActiveEntry(newExerciseId);
       this.substitutionFor = null;
       this.substitutionResults = [];
       notify('success', `Remplacé par "${replacement.name}".`);
@@ -417,13 +408,17 @@ export function seances() {
           return swapped;
         }),
       };
+      // Lue avant : changer d'exercice pré-remplit déjà la saisie.
+      const both = Number(this.draft.weightKg);
       this.setActiveEntry(next);
+      this._syncDraft();
       // Jamais fait d'un côté : la charge des deux côtés serait bien trop lourde.
       if (isOneSided(next) && !this._draftNow(next)) {
         this.draft.weightKg = firstSideLoad(
           this.exercises.find((e) => e.id === next),
-          Number(this.draft.weightKg),
+          both,
         );
+        this._draftFill = `${this.draft.weightKg}:${this.draft.reps}`;
       }
     },
     // Plans de charge (_planFor) : par exercice, objectif et séance en cours ; vidés
@@ -499,7 +494,10 @@ export function seances() {
 
     /** Bilan des 7 derniers jours pour la carte héros de l'écran. */
     recentStats(): { count: number; minutes: number; volume: { value: string; unit: 'kg' | 't' } } {
-      return recentStatsOf(this.sessions, this.nowMs);
+      const sessions = rawOf(this.sessions);
+      return records.get('recent', [sessions, this.nowMin], () =>
+        recentStatsOf(sessions, Date.now()),
+      );
     },
 
     /** Tonnage d'une séance de l'historique, valeur et unité séparées. */
@@ -652,8 +650,7 @@ export function seances() {
           notify('info', 'Séance en cours reprise.');
         } else if (autoTemplateId) {
           const t = this.templates.find((x) => x.id === autoTemplateId);
-          if (t) {
-            this.startFromTemplate(t.id);
+          if (t && this.startFromTemplate(t.id)) {
             notify('info', `Séance « ${t.name} » prête`);
             if (dayChoice) this.applyDayChoice(dayChoice);
           }
@@ -671,6 +668,7 @@ export function seances() {
       if (this.tickHandle === null && typeof window !== 'undefined') {
         this.tickHandle = window.setInterval(() => {
           this.nowMs = Date.now();
+          this.nowMin = Math.floor(this.nowMs / 60_000);
         }, 1000) as unknown as number;
       }
       this._watchActiveSession();
@@ -957,13 +955,13 @@ export function seances() {
       return records.get('e1rm', [history], () => bestE1rmByExercise(history)).get(exerciseId);
     },
 
-    /** True si la série en cours serait un nouveau PR */
+    /** La série en cours battrait le record ; sans record, c'est une première référence. */
     isNewPr(exerciseId: string, weightKg: number, reps: number): boolean {
       if (exerciseId && this.isTimed(exerciseId)) return this.isNewTimedPr(exerciseId);
       if (!exerciseId || !weightKg || !reps) return false;
       const current = estimateE1rmKg(weightKg, reps);
       const best = this.pr(exerciseId);
-      return best === null ? current > 0 : current > best;
+      return best !== null && current > best;
     },
 
     /**
@@ -999,7 +997,19 @@ export function seances() {
       }
     },
 
+    /**
+     * Une séance avec des séries est en cours, ou attend « Reprendre » : une nouvelle ne la
+     * remplace jamais (ses séries seraient perdues).
+     */
+    _sessionKept(): boolean {
+      const s = this.currentSession ?? this.resumePrompt?.session;
+      const kept = !!s?.entries.some((e) => e.sets.length);
+      if (kept) notify('info', "Termine d'abord la séance en cours.");
+      return kept;
+    },
+
     startFreeSession(): void {
+      if (this._sessionKept()) return;
       this.currentSession = {
         id: newId(),
         name: defaultSessionName(),
@@ -1014,35 +1024,36 @@ export function seances() {
     autoGenFocus: 'push' as WorkoutFocus,
 
     /**
-     * Démarre une séance auto-générée pour le focus choisi, en utilisant
-     * l'objectif coach courant (force/hypertrophie/endurance).
+     * Séance générée : tes exercices habituels pour chaque geste, avec séries et reps selon
+     * l'objectif du coach.
      */
     startAutoWorkout(focus: WorkoutFocus): void {
+      if (this._sessionKept()) return;
+      const uses = new Map<string, number>();
+      for (const { entries } of this.sessions)
+        for (const { exerciseId: id } of entries) uses.set(id, (uses.get(id) ?? 0) + 1);
       const generated = generateWorkout({
         goal: this.coachGoal,
         focus,
-        exercises: this.exercises.map((ex) => ({
-          id: ex.id,
-          name: ex.name,
-          muscles: ex.muscles,
-          equipment: ex.equipment,
-        })),
+        exercises: this.exercises,
+        uses,
       });
       if (generated.exercises.length === 0) {
-        notify(
-          'warning',
-          'Aucun exercice adapté trouvé pour ce focus. Ajoute-en dans ton catalogue.',
-        );
+        notify('warning', 'Aucun exercice adapté trouvé.');
         return;
       }
       this.currentSession = {
         id: newId(),
         name: generated.name,
         startedAt: nowIso(),
-        entries: generated.exercises.map((ex) => ({ exerciseId: ex.exerciseId, sets: [] })),
+        entries: generated.exercises.map(({ exerciseId, sets, targetReps, targetRpe }) => ({
+          exerciseId,
+          sets: [],
+          target: { sets, reps: targetReps, rpe: targetRpe },
+        })),
       };
       this._revealCurrentSession();
-      notify('success', `Séance auto-générée : ${generated.exercises.length} exercices`);
+      notify('success', `Séance prête : ${generated.exercises.length} exercices`);
     },
 
     /**
@@ -1051,6 +1062,7 @@ export function seances() {
      * temps réel) — il a juste à pas se reposer la question "quels exos ?".
      */
     quickRestartLast(): void {
+      if (this._sessionKept()) return;
       const lastFinished = [...this.sessions]
         .filter((s) => s.endedAt)
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
@@ -1123,10 +1135,13 @@ export function seances() {
       }
     },
 
-    /** force : démarrage depuis une feuille (aperçu) dont la fermeture déplace le focus. */
-    startFromTemplate(templateId: string, force = false): void {
+    /**
+     * Faux si rien n'a démarré. `force` : démarrage depuis une feuille (aperçu) dont la
+     * fermeture déplace le focus.
+     */
+    startFromTemplate(templateId: string, force = false): boolean {
       const t = this.templates.find((x) => x.id === templateId);
-      if (!t) return;
+      if (!t || this._sessionKept()) return false;
       this.currentSession = {
         id: newId(),
         name: t.name,
@@ -1142,6 +1157,7 @@ export function seances() {
         ),
       };
       this._revealCurrentSession(force);
+      return true;
     },
 
     /** Objectifs du modèle d'origine (séance relancée / dupliquée) sur les exercices sans objectif. */
@@ -1370,13 +1386,8 @@ export function seances() {
       distance: string;
     },
     setFormError: '',
-    /** Dernière série supprimée, pour « Annuler » (toast de la page). */
-    undoSet: null as {
-      scope: 'current' | 'history';
-      sessionId: string;
-      exerciseId: string;
-      set: SetEntry;
-    } | null,
+    /** Dernière série supprimée ou exercice retiré, pour « Annuler » (toast de la page). */
+    undoSet: null as Undo | null,
     _undoTimer: null as ReturnType<typeof setTimeout> | null,
     /** Brouillon de la séance passée en cours de modification. */
     editingSession: null as WorkoutSession | null,
@@ -1433,11 +1444,7 @@ export function seances() {
       this.savingSession = true;
       try {
         const deps = await getDeps();
-        const endedAt = nowIso();
-        const durationMin = Math.max(
-          0,
-          Math.round((Date.parse(endedAt) - Date.parse(current.startedAt)) / 60000),
-        );
+        const { endMs, minutes: durationMin } = sessionSpan(current, Date.now());
         const avgRpe = this.avgRpeOf(current);
         const caloriesKcal = estimateStrengthWorkoutCaloriesKcal({
           durationMin,
@@ -1447,7 +1454,7 @@ export function seances() {
 
         const finalized: WorkoutSession = {
           ...current,
-          endedAt,
+          endedAt: new Date(endMs).toISOString(),
           durationMin,
           ...(avgRpe != null ? { avgRpe } : {}),
           ...(caloriesKcal != null ? { caloriesKcal } : {}),

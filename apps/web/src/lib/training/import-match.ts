@@ -14,6 +14,7 @@
 import { orderSetEntries } from '@kinetic/core';
 import type { Exercise, SessionExerciseEntry, WorkoutSession } from './types';
 import { EXERCISE_NAMES_FR } from './exercise-names-fr';
+import { IMPORTED_NAMES } from './import-names';
 
 /** Minuscules, sans accents, tirets et ponctuation en espaces. */
 export function normalizeExerciseName(name: string): string {
@@ -35,143 +36,22 @@ function splitEquipment(normalized: string): { base: string; equipment: string }
   return { base: m[1]!.trim(), equipment: (m[2] ?? '').trim().split(' ')[0] ?? '' };
 }
 
-/**
- * Noms usuels de Strong et Hevy → identifiant du catalogue. Clé : « base (matériel) »
- * normalisée, matériel réduit à son premier mot (« Cable - Straight Bar » → cable),
- * ou la base seule pour un exercice sans matériel.
- */
-const ALIASES: Readonly<Record<string, string>> = {
-  'squat (barbell)': 'sq',
-  'back squat (barbell)': 'sq',
-  'front squat (barbell)': 'fsq',
-  'box squat (barbell)': 'box_sq',
-  'pause squat (barbell)': 'pause_sq',
-  'zercher squat (barbell)': 'zercher',
-  'bench press (barbell)': 'bp',
-  'bench press (dumbbell)': 'dbbp',
-  'incline bench press (barbell)': 'ibp',
-  'incline bench press (dumbbell)': 'dbibp',
-  'decline bench press (barbell)': 'declinebp',
-  'close grip bench press (barbell)': 'cgbp',
-  'bench press close grip (barbell)': 'cgbp',
-  'floor press (barbell)': 'floor_press',
-  'skullcrusher (barbell)': 'skull',
-  'skull crusher (barbell)': 'skull',
-  'lying triceps extension (barbell)': 'skull',
-  'deadlift (barbell)': 'dl',
-  'deadlift (trap)': 'trap_dl',
-  'trap bar deadlift': 'trap_dl',
-  'romanian deadlift (barbell)': 'rdl',
-  'sumo deadlift (barbell)': 'sumo',
-  'rack pull (barbell)': 'rack_pull',
-  'good morning (barbell)': 'goodmorning',
-  'overhead press (barbell)': 'ohp',
-  'strict military press (barbell)': 'ohp',
-  'shoulder press (barbell)': 'ohp',
-  'overhead press (dumbbell)': 'db_ohp',
-  'shoulder press (dumbbell)': 'db_ohp',
-  'seated overhead press (dumbbell)': 'db_ohp',
-  'shoulder press (machine)': 'machohp',
-  'arnold press (dumbbell)': 'arnold',
-  'push press (barbell)': 'pushpress',
-  'power clean (barbell)': 'powerclean',
-  'bent over row (barbell)': 'row',
-  'barbell row': 'row',
-  'pendlay row (barbell)': 'pendlay',
-  't bar row': 'tbrow',
-  't bar row (machine)': 'tbrow',
-  'bent over one arm row (dumbbell)': 'sarow',
-  'dumbbell row': 'sarow',
-  'dumbbell row (dumbbell)': 'sarow',
-  'hip thrust (barbell)': 'hipthrust',
-  'chest fly (dumbbell)': 'db_fly',
-  'fly (dumbbell)': 'db_fly',
-  'chest fly (cable)': 'fly',
-  'cable crossover': 'fly',
-  'cable fly crossovers': 'fly',
-  'lateral raise (dumbbell)': 'latraise',
-  'lateral raise (cable)': 'cableleraise',
-  'reverse fly (dumbbell)': 'rearraise',
-  'rear delt reverse fly (dumbbell)': 'rearraise',
-  'front raise (dumbbell)': 'frontraise',
-  'bicep curl (dumbbell)': 'curl',
-  'biceps curl (dumbbell)': 'curl',
-  'bicep curl (cable)': 'cablebicurl',
-  'hammer curl (dumbbell)': 'hammercurl',
-  'incline curl (dumbbell)': 'inclinecurl',
-  'concentration curl (dumbbell)': 'conccurl',
-  'preacher curl (barbell)': 'preachercurl',
-  'preacher curl (dumbbell)': 'preachercurl',
-  'preacher curl (machine)': 'preachercurl',
-  'reverse curl (barbell)': 'rev_curl',
-  'triceps pushdown (cable)': 'triext',
-  'triceps pushdown': 'triext',
-  'overhead triceps extension (cable)': 'ohtriext',
-  'overhead triceps extension (dumbbell)': 'ohtriext',
-  'triceps extension (dumbbell)': 'ohtriext',
-  'triceps kickback (dumbbell)': 'kickback',
-  'shrug (dumbbell)': 'shrug',
-  'pullover (dumbbell)': 'pullover',
-  'lat pulldown (cable)': 'lat',
-  'lat pulldown (machine)': 'lat',
-  'straight arm pulldown (cable)': 'strpulldown',
-  'face pull (cable)': 'facepull',
-  'face pull': 'facepull',
-  'upright row (barbell)': 'upright',
-  'cable crunch': 'crunch',
-  'crunch (cable)': 'crunch',
-  'leg press': 'legpress',
-  'leg press (machine)': 'legpress',
-  'hack squat': 'hacksquat',
-  'hack squat (machine)': 'hacksquat',
-  'lying leg curl (machine)': 'legcurl',
-  'seated leg curl (machine)': 'legcurl',
-  'leg curl (machine)': 'legcurl',
-  'leg extension (machine)': 'legext',
-  'standing calf raise (machine)': 'calfraise',
-  'calf raise (machine)': 'calfraise',
-  'seated calf raise (machine)': 'seatedcalf',
-  'hip abductor (machine)': 'abductor',
-  'hip adductor (machine)': 'adductor',
-  'back extension': 'back_ext',
-  'back extension (hyperextension)': 'back_ext',
-  'chest press (machine)': 'chest_mach',
-  'butterfly (pec deck)': 'pecdeck',
-  'pec deck (machine)': 'pecdeck',
-  'goblet squat (kettlebell)': 'gobsquat',
-  'goblet squat (dumbbell)': 'gobsquat',
-  'bulgarian split squat (dumbbell)': 'bss',
-  'walking lunge (dumbbell)': 'lunges',
-  'reverse lunge (dumbbell)': 'rev_lunge',
-  'step up (dumbbell)': 'stepup',
-  'single leg romanian deadlift (dumbbell)': 'slrdl',
-  'kettlebell swing': 'kettleswing',
-  'pull up': 'pullup',
-  'pull up (weighted)': 'pullup',
-  'chest dip': 'dip',
-  'triceps dip': 'dip',
-  dips: 'dip',
-  'chest dip (weighted)': 'dip',
-  'push up': 'pushup',
-  plank: 'plank',
-  'side plank': 'sideplan',
-  'ab wheel': 'abwheel',
-  'russian twist': 'rustwist',
-  'toes to bar': 'ttb',
-  'muscle up': 'muscleup',
-  'inverted row': 'invrow',
-  'handstand push up': 'hspu',
-  'box jump': 'box_jump',
-  'jump rope': 'jumprope',
-  burpee: 'burpee',
-  'landmine press': 'landmine_p',
-  'rowing (machine)': 'rower',
-  'rowing machine': 'rower',
-  cycling: 'bike',
-  'cycling (indoor)': 'bike',
-  'running (treadmill)': 'treadmill',
-  treadmill: 'treadmill',
-  'elliptical trainer': 'elliptical',
+const ALIASES: ReadonlyMap<string, string> = new Map(
+  Object.entries(IMPORTED_NAMES).flatMap(([id, names]) =>
+    names.split('|').map((n): [string, string] => [n, id]),
+  ),
+);
+
+/** Variante absente de l'appareil (ancien catalogue, hors ligne) : l'exercice général. */
+const GENERAL: Readonly<Record<string, string>> = {
+  legcurl_seat: 'legcurl',
+  legcurl_lie: 'legcurl',
+  lat_mach: 'lat',
+  curl_ez_pre: 'preachercurl',
+  curl_db_pre: 'preachercurl',
+  curl_rev_bb: 'rev_curl',
+  tri_oh_cable: 'ohtriext',
+  uprow_bb: 'upright',
 };
 
 /** Les matériels « par défaut » d'un nom de catalogue sans précision. */
@@ -186,8 +66,10 @@ export function matchImportedExercise(name: string, known: readonly Exercise[]):
   const n = normalizeExerciseName(name);
   if (!n) return null;
   const { base, equipment } = splitEquipment(n);
-  const alias = ALIASES[equipment ? `${base} (${equipment})` : base] ?? ALIASES[n];
+  const alias = ALIASES.get(equipment ? `${base} (${equipment})` : base) ?? ALIASES.get(n);
   if (alias && ids.has(alias)) return alias;
+  const general = alias && GENERAL[alias];
+  if (general && ids.has(general)) return general;
 
   // Noms exacts : nom affiché (français ou renommé), nom d'origine du catalogue.
   const byName = new Map<string, string>();

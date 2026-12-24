@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { STORAGE_KEYS, type StoragePort } from '@kinetic/core';
 import { buildFullBackup } from '../../apps/web/src/lib/auto-backup';
 import {
+  lastRestoreUndo,
   previewRestore,
   restoreBackup,
   snapshotStorage,
@@ -116,6 +117,88 @@ describe('Mobile — sauvegarde complète et restauration', () => {
     // La copie de secours de la restauration reste sur l'appareil.
     expect(server.live(ALICE)[STORAGE_KEYS.BACKUP_RESTORE_UNDO]).toBeUndefined();
     target.dispose();
+  });
+
+  it('un an de repas notés : restaurer sa sauvegarde sur le même téléphone marche, et ne renvoie pas tout au cloud', async () => {
+    const server = new FakeSyncServer();
+    const phone = await phoneOf(server, ALICE);
+    phone.offline();
+    const s = phone.storage;
+    const day = (i: number) => new Date(Date.UTC(2025, 10, 1 + i)).toISOString().slice(0, 10);
+    // 12 aliments par jour : ≈ 3 Ko, soit plus de 1 Mo sur l'année (limite d'une valeur).
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      id: `aliment-${i}`,
+      name: 'Fromage blanc nature 3,2 % de matière grasse',
+      grams: 150,
+      kcal: 113,
+      proteinG: 11.7,
+      carbsG: 5.4,
+      fatG: 4.8,
+      fiberG: 0,
+      per100: { kcal: 75, proteinG: 7.8, carbsG: 3.6, fatG: 3.2 },
+      meal: 'collation',
+      loggedAt: '2025-11-01T16:00:00.000Z',
+    }));
+    const year = Array.from({ length: 400 }, (_, i) => day(i));
+    await s.setMany(year.map((d) => ({ key: STORAGE_KEYS.NUTRITION_LOG(d), value: items })));
+    await saveSession(s, workout('w1', 'Push', 5, 20));
+    await s.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [{ date: '2026-11-01', weight: 80 }]);
+    const bundle = parseKineticJson(await buildFullBackup(s));
+
+    // Une pesée de plus, un repas effacé : seules ces clés sont à écrire.
+    await s.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [{ date: '2026-11-20', weight: 79 }]);
+    await s.remove(STORAGE_KEYS.NUTRITION_LOG(day(3)));
+    const before = await snapshotStorage(s);
+    await restoreBackup(s, bundle, (j) => mergeIntoStorage(j, bundle, 'kinetic-json'));
+
+    expect(await s.get(STORAGE_KEYS.NUTRITION_LOG(day(3)))).toEqual(items);
+    expect(await s.get(STORAGE_KEYS.BODYWEIGHT_ENTRIES)).toHaveLength(2);
+    expect((await lastRestoreUndo(s))?.keys).toBe(2);
+    await undoLastRestore(s);
+    expect(await snapshotStorage(s)).toEqual(before);
+    phone.dispose();
+  });
+
+  it('app tuée ou téléphone plein au milieu de la restauration : au lancement suivant, tout est comme avant', async () => {
+    const server = new FakeSyncServer();
+    const source = await phoneOf(server, 'user-source');
+    await fillDevice(source.storage);
+    const bundle = parseKineticJson(await buildFullBackup(source.storage));
+    source.dispose();
+
+    const phone = await phoneOf(server, ALICE);
+    await saveSession(phone.storage, workout('ici', 'Déjà là', 5, 1));
+    await phone.storage.flushPendingWrites();
+    const before = await snapshotStorage(phone.storage);
+    const restore = (s: StoragePort) =>
+      restoreBackup(s, bundle, (j) => mergeIntoStorage(j, bundle, 'kinetic-json'));
+
+    // À la troisième séance, plus aucune écriture n'aboutit, retour arrière compris.
+    let dead = false;
+    let armed = true;
+    phone.fake.failNext(
+      (op) => {
+        if (op.kind === 'put' && String(op.key).endsWith(':w2')) dead = armed;
+        return dead && (op.kind === 'put' || op.kind === 'delete');
+      },
+      'QuotaExceededError',
+      Infinity,
+    );
+    await expect(restore(phone.storage)).rejects.toThrow();
+    expect(dead).toBe(true);
+    phone.kill();
+    dead = armed = false;
+
+    const s = await phone.boot();
+    expect((await loadSessions(s)).map((x) => x.id)).toEqual(['ici']);
+    expect(await snapshotStorage(s)).toEqual(before);
+    await s.flushPendingWrites();
+    expect(Object.keys(cloudSessions(server, ALICE))).toEqual(['ici']);
+
+    await restore(s);
+    const ids = (await loadSessions(s)).map((x) => x.id).sort();
+    expect(ids).toEqual(['ici', 'w0', 'w1', 'w2', 'w3', 'w4']);
+    phone.dispose();
   });
 
   it('restauration d une vieille sauvegarde par erreur : « Annuler » remet exactement l état d avant (séances et pesées comprises)', async () => {

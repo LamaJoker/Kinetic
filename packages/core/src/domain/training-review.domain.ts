@@ -10,6 +10,8 @@
  *      sur 16 semaines. Stagnation DURABLE = pas de nouveau meilleur (+1 %) depuis 6, 8 ou
  *      12 semaines selon le niveau ; régression = 4 dernières semaines ≥ 5 % sous le meilleur.
  *      Plus long et plus prudent que l'alerte de plateau (plateau.domain, 4 séances).
+ *      Jugée seulement sur la pratique en cours : un exercice pas fait depuis 4 semaines n'est
+ *      pas « en stagnation », et un arrêt de 3 semaines remet le compte à zéro.
  *   3. CHARGES PROPOSÉES REJOUÉES : pour chaque séance, `planNextLoad` est recalculé avec
  *      l'historique d'avant (rien n'est stocké en plus) et comparé à la série de tête
  *      réellement faite : atteinte, dépassée ou manquée. Beaucoup de « manquées » : propositions
@@ -32,7 +34,7 @@ const DAY_MS = 86_400_000;
 
 /**
  * Série de tête : la plus lourde, puis le plus de reps (même règle que planNextLoad et le
- * coach) ; RPE absente : 8. Copie locale pour ne pas charger le lot du coach ici.
+ * coach) ; RPE absente : 8 (`rated` faux). Copie locale pour ne pas charger le lot du coach ici.
  */
 function headSetOf(
   sets: ReadonlyArray<{
@@ -41,7 +43,7 @@ function headSetOf(
     rpe?: number | undefined;
     kind?: string | undefined;
   }>,
-): { weightKg: number; reps: number; rpe: number } | null {
+): { weightKg: number; reps: number; rpe: number; rated: boolean } | null {
   let head: { weightKg: number; reps: number; rpe?: number | undefined } | null = null;
   for (const x of loadSetsOf(sets)) {
     if (!(x.weightKg > 0) || !Number.isFinite(x.weightKg)) continue;
@@ -50,11 +52,8 @@ function headSetOf(
   }
   if (!head) return null;
   const rpe = Number(head.rpe);
-  return {
-    weightKg: head.weightKg,
-    reps: head.reps,
-    rpe: rpe > 0 && Number.isFinite(rpe) ? rpe : 8,
-  };
+  const rated = rpe > 0 && Number.isFinite(rpe);
+  return { weightKg: head.weightKg, reps: head.reps, rpe: rated ? rpe : 8, rated };
 }
 const WEEK_MS = 7 * DAY_MS;
 
@@ -74,6 +73,8 @@ export const TRAINING_REVIEW_RULES = {
   /** Assez de données : 4 séances sur au moins 6 semaines. */
   minSessions: 4,
   minSpanWeeks: 6,
+  /** Arrêt de l'exercice qui remet tout à zéro (comme plateau.domain). */
+  pauseDays: 21,
   /** Charge atteinte à 1 % près (arrondis de disques). */
   hitTolerance: 0.01,
   /** Propositions jugées sur au moins 6 séances. */
@@ -120,6 +121,8 @@ export interface ExerciseTrend {
   sessions: number;
   /** Meilleure charge estimée des 4 dernières semaines vs des 4 premières (%, null : inconnu). */
   gainPct: number | null;
+  /** Meilleure charge estimée des 4 dernières semaines sous le meilleur (%, 0 : aucune baisse). */
+  dropPct: number;
   /** Semaines depuis le dernier nouveau meilleur (+1 %). */
   weeksFlat: number;
 }
@@ -141,16 +144,22 @@ export interface TrendSession {
 interface Pt {
   ms: number;
   e1: number;
+  /** Même calcul sans l'effort (charge et reps) : sert dès qu'une RPE manque. */
+  raw: number;
+  rated: boolean;
 }
 
-/** Séries de tête par exercice (séances allégées exclues), chronologiques. */
+/**
+ * Séries de tête par exercice, chronologiques, depuis son dernier arrêt de 3 semaines ou
+ * plus (on ne compare pas à la force d'avant). Une séance allégée ne compte pas dans la
+ * tendance, mais l'exercice a bien été pratiqué.
+ */
 function pointsByExercise(sessions: readonly TrendSession[], from: number, to: number) {
   const byEx = new Map<string, Pt[]>();
+  const lastSeen = new Map<string, number>();
   const list = (Array.isArray(sessions) ? sessions : [])
     .map((s) => ({ s, ms: Date.parse(String(s?.startedAt)) }))
-    .filter(
-      ({ s, ms }) => ms >= from && ms <= to && s.lightened !== true && Array.isArray(s.entries),
-    )
+    .filter(({ s, ms }) => ms >= from && ms <= to && Array.isArray(s.entries))
     .sort((a, b) => a.ms - b.ms);
   for (const { s, ms } of list) {
     const sets = new Map<string, TrendSession['entries'][number]['sets'][number][]>();
@@ -160,9 +169,14 @@ function pointsByExercise(sessions: readonly TrendSession[], from: number, to: n
     for (const [ex, ss] of sets) {
       const head = headSetOf(ss);
       if (!head) continue;
-      const pts = byEx.get(ex) ?? [];
+      const paused = ms - (lastSeen.get(ex) ?? ms) >= TRAINING_REVIEW_RULES.pauseDays * DAY_MS;
+      lastSeen.set(ex, ms);
+      const pts = paused ? [] : (byEx.get(ex) ?? []);
       byEx.set(ex, pts);
-      pts.push({ ms, e1: estimatedE1rmFromRpe(head.weightKg, head.reps, head.rpe) });
+      if (s.lightened === true) continue;
+      const { weightKg, reps, rpe, rated } = head;
+      const e1 = estimatedE1rmFromRpe(weightKg, reps, rpe);
+      pts.push({ ms, e1, raw: estimatedE1rmFromRpe(weightKg, reps, 8), rated });
     }
   }
   return byEx;
@@ -176,26 +190,36 @@ function trendOf(
 ): ExerciseTrend {
   const R = TRAINING_REVIEW_RULES;
   const base = { exerciseId, sessions: pts.length };
-  if (pts.length < R.minSessions || pts.at(-1)!.ms - pts[0]!.ms < R.minSpanWeeks * WEEK_MS)
-    return { ...base, status: 'insuffisant', gainPct: null, weeksFlat: 0 };
+  const recentPts = pts.filter((p) => p.ms > now - 4 * WEEK_MS);
+  if (
+    pts.length < R.minSessions ||
+    pts.at(-1)!.ms - pts[0]!.ms < R.minSpanWeeks * WEEK_MS ||
+    recentPts.length === 0
+  )
+    return { ...base, status: 'insuffisant', gainPct: null, dropPct: 0, weeksFlat: 0 };
+  // L'effort ne compte que s'il est noté partout (comme le coach) : commencer ou arrêter de
+  // le noter ne doit jamais ressembler à une baisse ou à une hausse de force.
+  const rated = pts.every((p) => p.rated);
+  const e1Of = (p: Pt) => (rated ? p.e1 : p.raw);
   let best = 0;
   let lastImprove = pts[0]!.ms;
   for (const p of pts) {
-    if (p.e1 >= best * R.improveRatio) lastImprove = p.ms;
-    best = Math.max(best, p.e1);
+    if (e1Of(p) >= best * R.improveRatio) lastImprove = p.ms;
+    best = Math.max(best, e1Of(p));
   }
   const first = pts[0]!.ms;
-  const early = Math.max(...pts.filter((p) => p.ms < first + 4 * WEEK_MS).map((p) => p.e1));
-  const recentPts = pts.filter((p) => p.ms > now - 4 * WEEK_MS);
-  const recent = recentPts.length ? Math.max(...recentPts.map((p) => p.e1)) : null;
-  const gainPct = recent === null ? null : Math.round(((recent - early) / early) * 1000) / 10;
+  const early = Math.max(...pts.filter((p) => p.ms < first + 4 * WEEK_MS).map(e1Of));
+  const recent = Math.max(...recentPts.map(e1Of));
+  const pct = (v: number, ref: number) => Math.round(((v - ref) / ref) * 1000) / 10;
+  const gainPct = pct(recent, early);
+  const dropPct = -pct(recent, best);
   const weeksFlat = Math.floor((now - lastImprove) / WEEK_MS);
   let status: TrendStatus;
-  if (recent !== null && recent < best * R.regressionRatio) status = 'regression';
+  if (recent < best * R.regressionRatio) status = 'regression';
   else if (weeksFlat >= R.stagnationWeeks[age]) status = 'stagnation';
-  else if (gainPct !== null && gainPct >= 1) status = 'progression';
+  else if (gainPct >= 1) status = 'progression';
   else status = 'maintien';
-  return { ...base, status, gainPct, weeksFlat };
+  return { ...base, status, gainPct, dropPct, weeksFlat };
 }
 
 // ─── 3. Charges proposées rejouées ───────────────────────────────────────────
@@ -386,15 +410,17 @@ export function proposalsSummary(p: TrainingReview['proposals']): string {
   return `${p.atteintes + p.depassees} sur ${p.compared} atteintes ou dépassées (${pct} %) · ${p.manquees} manquée${p.manquees > 1 ? 's' : ''}`;
 }
 
+const fr = (n: number): string => String(n).replace('.', ',');
+
 /** Phrase de statut d'un exercice (« Stagne depuis 9 semaines »). */
 export function trendLabel(t: ExerciseTrend): string {
   switch (t.status) {
     case 'regression':
-      return `En baisse (${t.gainPct ?? 0} % sur 16 semaines)`;
+      return `En baisse (−${fr(t.dropPct)} % depuis ton meilleur)`;
     case 'stagnation':
       return `Stagne depuis ${t.weeksFlat} semaines`;
     case 'progression':
-      return `En progrès (+${t.gainPct} %)`;
+      return `En progrès (+${fr(t.gainPct ?? 0)} %)`;
     case 'maintien':
       return 'Stable';
     default:

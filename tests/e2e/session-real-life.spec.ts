@@ -160,3 +160,35 @@ test('téléphone verrouillé pendant le repos : le minuteur suit l’heure, pas
   await expect(active(page).getByText('1 série', { exact: false }).first()).toBeVisible();
   await expect.poll(() => reachable(page)).toBe(true);
 });
+
+test('une autre séance lancée par erreur ne remplace pas celle en cours', async ({ page }) => {
+  await startPushA(page);
+  await addSet(page).click();
+  await expect(active(page).getByText('1 série', { exact: false }).first()).toBeVisible();
+  const kept = page.getByText("Termine d'abord la séance en cours.").first();
+  await page.getByRole('button', { name: /^Séance libre/ }).click();
+  await expect(kept).toBeVisible();
+  await page.getByRole('button', { name: /^Générer une séance/ }).click();
+  await page.getByRole('button', { name: 'Jambes', exact: true }).click();
+  await expect(active(page).getByText('1 série', { exact: false }).first()).toBeVisible();
+  // App rouverte : la série est toujours là.
+  await page.waitForTimeout(600); // écriture regroupée (400 ms)
+  await page.reload();
+  await waitForApp(page);
+  await expect(active(page).getByText('1 série', { exact: false }).first()).toBeVisible();
+});
+
+test('exercice retiré par erreur : « Annuler » rend ses séries', async ({ page }) => {
+  await startPushA(page);
+  await addSet(page).click();
+  const cards = page.locator('article:has(button[aria-label="Retirer cet exercice"])');
+  const count = await cards.count();
+  const first = (await cards.first().locator('h3').innerText()).split('\n')[0]!;
+  await cards.first().getByRole('button', { name: 'Retirer cet exercice' }).click();
+  await expect(cards).toHaveCount(count - 1);
+  const bar = page.getByRole('status').filter({ hasText: 'Exercice retiré' });
+  await bar.getByRole('button', { name: 'Annuler' }).click();
+  await expect(cards).toHaveCount(count);
+  await expect(cards.first().locator('h3')).toContainText(first);
+  await expect(cards.first().getByText('1 série', { exact: false }).first()).toBeVisible();
+});

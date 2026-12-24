@@ -89,6 +89,7 @@ import { registerLazyDirectives } from './lib/lazy-directives';
 import { registerChipScrollDirective } from './lib/chip-scroll';
 import { plural } from './lib/plural';
 import { num } from './lib/num';
+import { keepNumberTyping } from './lib/number-typing';
 
 import { activeSessionBanner } from './components/active-session-banner';
 import { initPwaInstallPrompt, pwaInstallPrompt } from './lib/pwa-install';
@@ -368,6 +369,7 @@ window.Alpine = Alpine;
 // ─── Démarrage ───────────────────────────────────────────────
 // Page d'arrivée (gabarit + composant) demandée tout de suite, en parallèle du démarrage.
 preloadRoute(window.location.pathname);
+keepNumberTyping();
 Alpine.start();
 initAnalytics();
 
@@ -419,7 +421,9 @@ function checkChallenges(): void {
 }
 window.addEventListener(STORAGE_KEYS.EVENT_SESSION_SAVED, checkChallenges);
 window.addEventListener(STORAGE_KEYS.EVENT_CHECKIN_SAVED, checkChallenges);
+const reloadXp = (): Promise<void> => (Alpine.store('xp') as { reload(): Promise<void> }).reload();
 window.addEventListener(STORAGE_KEYS.EVENT_STREAK_UPDATED, () => {
+  void reloadXp();
   (Alpine.store('vitalite') as { _syncNative(): void })._syncNative();
 });
 
@@ -433,6 +437,7 @@ async function refreshOnNewDay(): Promise<void> {
     const deps = await getDeps();
     await resetDailyTasks({ storage: deps.storage, clock: deps.clock });
     await (Alpine.store('vitalite') as { init(): Promise<void> }).init();
+    await reloadXp(); // série perdue ou encore en cours
     window.dispatchEvent(new CustomEvent(STORAGE_KEYS.EVENT_NEW_DAY, { detail: { day: today } }));
     // Accueil affiché : redessiné pour la nouvelle journée (forme, eau, carte du jour).
     if (window.location.pathname === '/') navigate('/', true);

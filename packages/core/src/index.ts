@@ -14,6 +14,7 @@ export * from './sync/index.js';
 
 // ─── Ports (interfaces) ───────────────────────────────────────
 export type { StoragePort, StorageKey, StorageWrite } from './ports/storage.port.js';
+export { readMany } from './ports/storage.port.js';
 export type { ClockPort } from './ports/clock.port.js';
 export type { IdGeneratorPort } from './ports/id-generator.port.js';
 export type { NotifierPort, NotificationPayload, NotificationKind } from './ports/notifier.port.js';
@@ -34,6 +35,7 @@ export type { Level, XpState, Reward, RewardKind } from './domain/xp.domain.js';
 export {
   createStreak,
   processActivity,
+  currentStreak,
   isStreakAlive,
   getStreakStatus,
   daysBetween,
@@ -67,7 +69,7 @@ export * from './domain/rpe-chart.domain.js';
 export * from './domain/openfoodfacts.domain.js';
 export * from './domain/analytics.domain.js';
 export * from './domain/weekly-review.domain.js';
-export * from './domain/exercise-cues.domain.js';
+export * from './domain/exercise-moves.domain.js';
 export * from './domain/goals.domain.js';
 export * from './domain/workout-generator.domain.js';
 export * from './domain/muscle-balance.domain.js';
@@ -117,6 +119,7 @@ export * from './domain/period-compare.domain.js';
 export * from './domain/wellness.domain.js';
 export * from './domain/muscle-fatigue.domain.js';
 export * from './domain/nutrition-library.domain.js';
+export * from './domain/meal-text.domain.js';
 export * from './domain/food-portions.domain.js';
 export * from './domain/nutrition-history.domain.js';
 export * from './domain/energy-calibration.domain.js';

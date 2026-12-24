@@ -115,14 +115,14 @@ export interface RecapSummary {
     gainKg: number;
     gainPct: number;
   } | null;
-  /** Semaines (lundi–dimanche) de la période avec au moins une séance. */
+  /** Semaines (lundi–dimanche, jeudi dans la période) avec au moins une séance. */
   activeWeeks: number;
   totalWeeks: number;
   regularityPct: number;
   form: { avg: number; count: number; level: FormLevel } | null;
   milestones: RecapMilestone[];
   weeklyGoalsHit: number;
-  /** Écart avec la période précédente (%), null sans référence. */
+  /** Écart avec la période précédente (%, au même jour si elle est en cours), null sans référence. */
   vsPrevious: { sessionsPct: number | null; tonnagePct: number | null };
 }
 
@@ -326,6 +326,21 @@ function basics(sessions: readonly RecapSession[], start: string, end: string): 
   return { sessions: n, tonnage };
 }
 
+/**
+ * Période d'avant. `period` en cours : seulement jusqu'au même jour (3 janvier : du 1er au 3),
+ * sinon trois jours se mesuraient à une année entière (« −99 % »).
+ */
+function previousBasics(
+  sessions: readonly RecapSession[],
+  period: RecapPeriod,
+  today: string,
+): Basic {
+  const prev = shiftRecapPeriod(period, -1);
+  const { start, end } = recapRange(prev);
+  const ongoing = today <= recapRange(period).end;
+  return basics(sessions, start, ongoing ? prev.key + today.slice(prev.key.length) : end);
+}
+
 /** Jour de la semaine le plus fréquent (lundi d'abord en cas d'égalité). */
 function favoriteWeekday(counts: readonly number[]): RecapSummary['weekday'] {
   const count = Math.max(...counts);
@@ -333,21 +348,41 @@ function favoriteWeekday(counts: readonly number[]): RecapSummary['weekday'] {
   return count > 0 ? { index, label: WEEKDAYS[index]!, count } : null;
 }
 
-/** Semaines de la période (jusqu'à `lastDay`) et semaines à l'objectif de séances. */
+/**
+ * Semaines de la période (commencées au plus tard à `lastDay`), celles avec une séance et
+ * celles à l'objectif. Une semaine à cheval va, avec ses 7 jours, à la période de son jeudi
+ * (la 53e de 2026, du 28 décembre au 3 janvier, à décembre) : coupée en deux, elle manquait
+ * des deux côtés. `since` : arrivé en cours de période, les semaines d'avant ne comptent pas.
+ */
 function countWeeks(
-  start: string,
+  sessions: readonly RecapSession[],
+  { start, end }: { start: string; end: string },
   lastDay: string,
-  weekCounts: ReadonlyMap<string, number>,
   target: number | undefined,
-): { total: number; goalsHit: number } {
-  let total = 0;
-  let goalsHit = 0;
-  for (let mon = mondayOf(start); mon <= lastDay; mon = addDayKey(mon, 7)) {
-    total += 1;
-    if (target && (weekCounts.get(mon) ?? 0) >= target) goalsHit += 1;
+  since: string,
+): { total: number; active: number; goalsHit: number } {
+  const counts = new Map<string, number>();
+  for (const s of sessions) {
+    const day = isoDayOf(s.startedAt);
+    if (day) counts.set(mondayOf(day), (counts.get(mondayOf(day)) ?? 0) + 1);
   }
-  return { total, goalsHit };
+  const out = { total: 0, active: 0, goalsHit: 0 };
+  let mon = mondayOf(addDayKey(start, 3));
+  // Tout début de période (vendredi 1er janvier 2027) : la semaine en cours.
+  if (mon > lastDay) mon = mondayOf(start);
+  if (since > mon) mon = mondayOf(since);
+  for (; mon <= lastDay && addDayKey(mon, 3) <= end; mon = addDayKey(mon, 7)) {
+    const n = counts.get(mon) ?? 0;
+    out.total += 1;
+    if (n > 0) out.active += 1;
+    if (target && n >= target) out.goalsHit += 1;
+  }
+  return out;
 }
+
+/** Début utile de la période : la toute première séance, si elle est venue après `start`. */
+const startedOn = (first: { day: string } | undefined, start: string): string =>
+  first && first.day > start ? first.day : start;
 
 /** Paliers de la mini carte (séries / semaine) et muscle le plus travaillé. */
 function muscleSummary(
@@ -504,7 +539,8 @@ function milestonesIn<M extends { at: string }>(
 }
 
 export function buildRecap(input: RecapInput, period: RecapPeriod, now: Date): RecapSummary {
-  const { start, end } = recapRange(period);
+  const range = recapRange(period);
+  const { start, end } = range;
   const today = dayOf(now);
   const ongoing = today <= end;
   const lastDay = ongoing ? today : end;
@@ -514,8 +550,6 @@ export function buildRecap(input: RecapInput, period: RecapPeriod, now: Date): R
     .sort((a, b) => a.s.startedAt.localeCompare(b.s.startedAt));
 
   const days = new Set<string>();
-  const weeks = new Set<string>();
-  const weekCounts = new Map<string, number>();
   const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
   const best = new Map<string, number>();
   const records = new Map<string, RecapRecord>();
@@ -533,9 +567,6 @@ export function buildRecap(input: RecapInput, period: RecapPeriod, now: Date): R
       sessions += 1;
       minutes += minutesOf(s);
       days.add(day);
-      const monday = mondayOf(day);
-      weeks.add(monday);
-      weekCounts.set(monday, (weekCounts.get(monday) ?? 0) + 1);
       const [y, m, d] = day.split('-').map(Number);
       weekdayCounts[(new Date(y!, m! - 1, d!, 12).getDay() + 6) % 7]! += 1;
     }
@@ -586,14 +617,13 @@ export function buildRecap(input: RecapInput, period: RecapPeriod, now: Date): R
   }
 
   const favorite = favoriteOf(exercises);
-  const weekStats = countWeeks(start, lastDay, weekCounts, input.weeklyTarget);
-  const muscles = muscleSummary(regions, Math.max(1, (dayDiff(start, lastDay) + 1) / 7));
+  const since = startedOn(ordered[0], start);
+  const weeks = countWeeks(input.sessions, range, lastDay, input.weeklyTarget, since);
+  const muscles = muscleSummary(regions, Math.max(1, (dayDiff(since, lastDay) + 1) / 7));
   const form = formSummary(input.checkins, start, end);
   const milestones = milestonesIn(input.milestones, start, end);
 
-  const prev = shiftRecapPeriod(period, -1);
-  const prevRange = recapRange(prev);
-  const before = basics(input.sessions, prevRange.start, prevRange.end);
+  const before = previousBasics(input.sessions, period, today);
 
   return {
     period,
@@ -623,12 +653,12 @@ export function buildRecap(input: RecapInput, period: RecapPeriod, now: Date): R
     weekday: favoriteWeekday(weekdayCounts),
     muscles,
     keyLift: keyLiftOf(lift, exercises, favorite?.exerciseId),
-    activeWeeks: weeks.size,
-    totalWeeks: weekStats.total,
-    regularityPct: weekStats.total ? Math.round((weeks.size / weekStats.total) * 100) : 0,
+    activeWeeks: weeks.active,
+    totalWeeks: weeks.total,
+    regularityPct: weeks.total ? Math.round((weeks.active / weeks.total) * 100) : 0,
     form,
     milestones,
-    weeklyGoalsHit: weekStats.goalsHit,
+    weeklyGoalsHit: weeks.goalsHit,
     vsPrevious: {
       sessionsPct: pct(sessions, before.sessions),
       tonnagePct: pct(tonnage, before.tonnage),
@@ -657,15 +687,20 @@ export function recapTonnageParts(kg: number): { value: string; unit: string } {
 
 /**
  * « +12 % vs octobre », « −5 % vs 2025 » ; au-delà du double, « ×2,5 vs
- * octobre » (plus parlant que « +1598 % ») ; '' sans référence.
+ * octobre » (plus parlant que « +1598 % ») ; '' sans référence. Période en cours :
+ * « vs même période » (du début au même jour).
  */
-export function recapTrendLabel(pctValue: number | null, period: RecapPeriod): string {
+export function recapTrendLabel(
+  pctValue: number | null,
+  period: RecapPeriod,
+  ongoing = false,
+): string {
   if (pctValue === null) return '';
-  const prev = shiftRecapPeriod(period, -1);
+  const vs = ongoing ? 'même période' : recapMonthName(shiftRecapPeriod(period, -1));
   const ratio = 1 + pctValue / 100;
-  if (ratio >= 2) return `×${fmt(ratio, ratio < 10 ? 1 : 0)} vs ${recapMonthName(prev)}`;
+  if (ratio >= 2) return `×${fmt(ratio, ratio < 10 ? 1 : 0)} vs ${vs}`;
   const sign = pctValue > 0 ? '+' : pctValue < 0 ? '−' : '±';
-  return `${sign}${Math.abs(pctValue)} % vs ${recapMonthName(prev)}`;
+  return `${sign}${Math.abs(pctValue)} % vs ${vs}`;
 }
 
 export interface RecapShareCard {

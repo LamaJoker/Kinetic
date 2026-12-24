@@ -103,14 +103,15 @@ export function draftSteppersSlice(): DraftSteppersSlice {
       this.selectedExerciseId = '';
     },
 
+    /** Retiré avec ses séries : « Annuler » proposé (bouton voisin du menu, vite touché). */
     removeExercise(exerciseId: string): void {
       if (!this.currentSession) return;
+      const { id: sessionId, entries: before } = this.currentSession;
       this.currentSession = {
         ...this.currentSession,
-        entries: normalizeSupersets(
-          this.currentSession.entries.filter((e) => e.exerciseId !== exerciseId),
-        ),
+        entries: normalizeSupersets(before.filter((e) => e.exerciseId !== exerciseId)),
       };
+      this._offerUndoSet({ scope: 'current', sessionId, exerciseId, before });
       if (this.stopwatch?.exerciseId === exerciseId) this.stopwatch = null;
       if (this.menuFor === exerciseId) this.menuFor = null;
     },
@@ -146,9 +147,6 @@ export function draftSteppersSlice(): DraftSteppersSlice {
       // ── Détecter PR AVANT d'ajouter la série (jamais sur un échauffement ni une
       // mini-série dégressive / rest-pause) ──
       const isPr = !warmup && !intensity && this.isNewPr(exerciseId, weightKg, reps);
-      // Pas de célébration plein écran pour la toute première série d'un
-      // exercice : ce n'est pas un record battu, juste une première référence.
-      const hadRecord = this.pr(exerciseId) !== null;
 
       const note = (this.draft.note ?? '').toString().trim().slice(0, 200);
       this.currentSession = {
@@ -190,7 +188,7 @@ export function draftSteppersSlice(): DraftSteppersSlice {
       // et vibre elle-même (impact fort, une fois). Record et objectif remplis par la
       // même série : une seule carte.
       const cards = mergeRecordAndGoals(
-        isPr && hadRecord ? recordCelebration(this.exerciseName(exerciseId), weightKg, reps) : null,
+        isPr ? recordCelebration(this.exerciseName(exerciseId), weightKg, reps) : null,
         this._checkGoals(exerciseId, weightKg, reps),
       );
       if (cards.length > 0) cards.forEach(celebrate);

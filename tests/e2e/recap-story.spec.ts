@@ -113,13 +113,35 @@ test('lien de l’accueil : l’histoire s’ouvre, avance seule, se met en paus
   expect(errors).toEqual([]);
 });
 
+test('retour pendant l’histoire : elle se ferme, le Bilan reste ; puis l’accueil', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const now = new Date('2026-12-22T12:00:00');
+  await page.clock.install({ time: now });
+  await page.goto('/onboarding');
+  await clickDemoAndWaitForReload(page, { ownClock: true });
+  await page.getByRole('link', { name: /Ton année 2026 en mouvement/ }).click();
+  const story = page.getByRole('dialog', { name: 'Ton bilan en histoire' });
+  await expect(story).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(story).toHaveCount(0);
+  await expect(page).toHaveURL(/\/bilan\?periode=2026$/);
+  await expect(page.getByRole('button', { name: 'Voir en histoire' })).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(/:3000\/$/);
+});
+
 test('dernière page : l’athlète soulève la barre, la pause l’arrête', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const errors = await openYear(page, '&histoire=1');
   const story = page.getByRole('dialog', { name: 'Ton bilan en histoire' });
   await expect(story).toBeVisible();
   const total = Number(/sur (\d+)/.exec(await story.innerText())![1]);
-  for (let i = 2; i <= total; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 2; i <= 3; i++) await page.keyboard.press('ArrowRight');
+  // Page des mois : les barres poussent.
+  await expect(page.locator('.k-story-month.is-top')).toHaveCSS('animation-name', 'k-story-grow');
+  for (let i = 4; i <= total; i++) await page.keyboard.press('ArrowRight');
   await expect(story).toContainText(`Page ${total} sur ${total}`);
   await story.getByRole('button', { name: 'Mettre en pause' }).click();
   const pose = (): Promise<string | null> => page.locator('.ks-bar').getAttribute('transform');

@@ -89,6 +89,18 @@ export function serverVersionMicros(text: unknown): number | null {
 const LEGACY_CURSOR_MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
 const MAX_VALUE_BYTES = 1_048_576;
 
+/**
+ * Caractère nul et demi-emoji (texte coupé au milieu), tels que JSON.stringify les écrit.
+ * Postgres les refuse en jsonb, et rejette alors TOUT l'envoi : ils sont retirés à l'envoi.
+ * (`\\\\` : une barre oblique du texte, suivie de n'importe quoi, est gardée.)
+ */
+const NOT_JSONB = /\\\\|\\u(?:0000|d[89a-f][0-9a-f]{2})/g;
+
+function sendable(value: unknown, json: string): unknown {
+  const clean = json.replace(NOT_JSONB, (m) => (m === '\\\\' ? m : ''));
+  return clean === json ? value : (JSON.parse(clean) as unknown);
+}
+
 interface BatchItem {
   key: string;
   rev: number;
@@ -198,14 +210,19 @@ export class SyncEngine {
           dropped.push([key, entry.rev]);
           continue;
         }
-        const size = JSON.stringify(value).length;
+        const json = JSON.stringify(value);
+        const size = json.length;
         if (size * 1.1 > MAX_VALUE_BYTES) {
           tooLarge.push(key);
           continue;
         }
         if (out.length > 0 && bytes + size > this.h.batchMaxBytes) break;
         bytes += size;
-        out.push({ key, rev: entry.rev, item: { key, value, base: entry.base } });
+        out.push({
+          key,
+          rev: entry.rev,
+          item: { key, value: sendable(value, json), base: entry.base },
+        });
       }
       return out;
     });
@@ -1092,6 +1109,11 @@ export class SyncEngine {
       ].filter((w) => validateStorageKey(w.key));
       if (writes.length > 0) await this.setManyWithOrigin(writes, 'guest');
       await this.recordGuestDecision(guest, 'linked', entries);
+      // Écrans déjà ouverts et données gardées en mémoire (XP, séances) : relus.
+      this.h.emit(STORAGE_KEYS.EVENT_SYNC_APPLIED, {
+        keys: writes.map((w) => w.key),
+        source: 'guest',
+      });
       for (const message of plan.notices)
         this.h.emit(STORAGE_KEYS.EVENT_NOTIFY, { kind: 'info', message });
       return { written: writes.length };

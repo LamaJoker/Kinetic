@@ -15,12 +15,15 @@ import {
   distanceInputValue,
   exerciseHistory,
   filterByTemplate,
+  firstLoadKg,
   formatDuration,
   formatSetShort,
   historyDateLabel,
+  isOneSided,
   isTimedSet,
   lightenSet,
   matchingLastSet,
+  otherSidesId,
   referencePerformance,
   resolveSessionFilter,
   sessionRefLabel,
@@ -36,6 +39,7 @@ import {
   type SetEntry,
   type WorkoutSession,
 } from '../../lib/training/types';
+import { firstSideLoad } from '../../lib/training/one-side';
 import { hapticLight } from '../../lib/haptics';
 import { plural } from '../../lib/plural';
 import { rawOf } from '../../lib/reactive-raw';
@@ -60,6 +64,7 @@ export interface ExerciseHistorySlice {
   _sameAsLast(this: SeancesPage, entry: SessionExerciseEntry): SetEntry | null;
   sameAsLastLabel(this: SeancesPage, entry: SessionExerciseEntry): string;
   repeatLast(this: SeancesPage, entry: SessionExerciseEntry): void;
+  _firstDraft(this: SeancesPage, entry: SessionExerciseEntry): { weightKg: number; reps: number };
   _syncDraft(this: SeancesPage): void;
   _fillTimedDraft(this: SeancesPage, exerciseId: string, set: SetEntry | null): void;
 }
@@ -320,8 +325,25 @@ export function exerciseHistorySlice(records: DerivedCache): ExerciseHistorySlic
     },
 
     /**
+     * Jamais fait : reps du modèle et charge légère selon le matériel, jamais la charge de
+     * l'exercice d'avant (« Dips » s'ouvrait avec 40 kg de lest).
+     */
+    _firstDraft(entry: SessionExerciseEntry): { weightKg: number; reps: number } {
+      const ex = this.exercises.find((e) => e.id === entry.exerciseId);
+      const light = firstLoadKg(ex?.equipment);
+      const oneSided = isOneSided(entry.exerciseId);
+      // Un côté à la fois : la moitié de la charge des deux côtés, si elle est connue.
+      const both = oneSided ? this._draftNow(otherSidesId(entry.exerciseId))?.weightKg : 0;
+      return {
+        weightKg: oneSided ? firstSideLoad(ex, both || light) : light,
+        reps: entry.target?.reps ?? 8,
+      };
+    },
+
+    /**
      * Pré-remplit charge et reps quand on arrive sur une nouvelle série de travail
-     * (autre exercice, série validée). Rien sans historique : la saisie précédente reste.
+     * (autre exercice, série validée). Valeurs tapées puis laissées pour un autre exercice :
+     * retrouvées au retour.
      */
     _syncDraft(): void {
       const entry = this.currentEntries.find((e) => this.isActiveEntry(e.exerciseId));
@@ -329,6 +351,11 @@ export function exerciseHistorySlice(records: DerivedCache): ExerciseHistorySlic
       const n = workSetsOf(entry.sets).length;
       const key = `${this.currentSession?.id}:${entry.exerciseId}:${n}`;
       if (key === this._draftKey) return;
+      const { weightKg, reps } = this.draft;
+      if (`${weightKg}:${reps}` !== this._draftFill)
+        this._draftTyped[this._draftKey] = { weightKg, reps };
+      // Clé vide : objectif ou adaptation changés, la proposition est à refaire.
+      const typed = this._draftKey ? this._draftTyped[key] : undefined;
       this._draftKey = key;
       if (this.isTimed(entry.exerciseId)) {
         if (this.stopwatch && this.stopwatch.exerciseId !== entry.exerciseId) this.stopwatch = null;
@@ -338,12 +365,9 @@ export function exerciseHistorySlice(records: DerivedCache): ExerciseHistorySlic
         return;
       }
       // Série précédente du jour, sinon plan de charge (historique, fourchette, poids visé).
-      const target = this._draftNow(entry.exerciseId);
-      if (target) {
-        this.draft.weightKg = target.weightKg;
-        this.draft.reps = target.reps;
-      }
-      this._draftFill = `${this.draft.weightKg}:${this.draft.reps}`;
+      const next = this._draftNow(entry.exerciseId) ?? this._firstDraft(entry);
+      this._draftFill = `${next.weightKg}:${next.reps}`;
+      Object.assign(this.draft, typed ?? next);
     },
 
     /** Pré-remplit durée, distance et charge (série de la dernière fois, ou vide). */

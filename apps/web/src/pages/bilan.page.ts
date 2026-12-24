@@ -13,9 +13,11 @@ import {
   STORAGE_KEYS,
   buildRecap,
   currentRecapPeriod,
+  effectiveSessionTarget,
   formatRecapHours,
   goalLabel,
   isFutureRecap,
+  isoLocalDay,
   normalizeChallengeStore,
   normalizeGoals,
   parseRecapPeriod,
@@ -138,12 +140,16 @@ export function bilan() {
           deps.storage.get<Record<string, never>>(STORAGE_KEYS.WELLNESS_CHECKINS),
           deps.storage.get(STORAGE_KEYS.STRENGTH_GOALS),
           deps.storage.get(STORAGE_KEYS.CHALLENGES),
-          deps.storage.get<{ targetSessions?: number }>(STORAGE_KEYS.GOALS),
+          deps.storage.get<{ targetSessions: number; planTarget?: number }>(
+            STORAGE_KEYS.GOALS_WEEKLY,
+          ),
         ]);
         this.sessions = sessions;
         this.exercises = exercises;
         this.checkins = checkins && typeof checkins === 'object' ? checkins : {};
-        this.weeklyTarget = Number(weekly?.targetSessions) || 0;
+        this.weeklyTarget = weekly
+          ? effectiveSessionTarget(weekly.targetSessions, weekly.planTarget ?? 0)
+          : 0;
         const goalsDone = normalizeGoals(goals)
           .filter((g) => g.achievedAt)
           .map((g) => ({ title: goalLabel(g, this.name(g.exerciseId)), at: g.achievedAt! }));
@@ -273,7 +279,8 @@ export function bilan() {
       return fmt(this.recap?.sessions ?? 0);
     },
     get sessionsTrend(): string {
-      return this.recap ? recapTrendLabel(this.recap.vsPrevious.sessionsPct, this.period) : '';
+      const r = this.recap;
+      return r ? recapTrendLabel(r.vsPrevious.sessionsPct, this.period, r.ongoing) : '';
     },
     get sessionsTrendClass(): string {
       const p = this.recap?.vsPrevious.sessionsPct ?? 0;
@@ -303,7 +310,8 @@ export function bilan() {
       return c ? `Soit ${c.text}.` : 'Charges soulevées sur toutes tes séries de travail.';
     },
     get tonnageTrend(): string {
-      return this.recap ? recapTrendLabel(this.recap.vsPrevious.tonnagePct, this.period) : '';
+      const r = this.recap;
+      return r ? recapTrendLabel(r.vsPrevious.tonnagePct, this.period, r.ongoing) : '';
     },
 
     // Records
@@ -436,6 +444,8 @@ export function bilan() {
     get regularityDetail(): string {
       const r = this.recap;
       if (!r) return '';
+      // Séances seulement dans une semaine à cheval, qui va au mois de son jeudi (recap.domain).
+      if (!r.activeWeeks && r.sessions) return 'Semaine à cheval, comptée avec le mois voisin.';
       return `${r.activeWeeks} ${plural(r.activeWeeks, 'semaine active', 'semaines actives')} sur ${r.totalWeeks}.`;
     },
     get weeklyGoalsText(): string {
@@ -466,7 +476,7 @@ export function bilan() {
       return (this.recap?.milestones ?? []).slice(0, 6).map((m, i) => ({
         key: `${i}-${m.at}`,
         title: m.title,
-        day: shortDay(/^\d{4}-\d{2}-\d{2}/.exec(m.at)?.[0] ?? ''),
+        day: shortDay(isoLocalDay(m.at)),
       }));
     },
     get milestoneCount(): string {

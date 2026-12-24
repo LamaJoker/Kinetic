@@ -57,6 +57,8 @@ import { recentWeeklyTrend } from './body-trend.domain.js';
 import type { HealthSource } from './health-import.domain.js';
 import {
   ADAPT_DETAIL,
+  ADAPT_KEPT,
+  ADAPT_REDUCED,
   COURT,
   COACH_FOOTER,
   COACH_LIMITES,
@@ -1141,7 +1143,8 @@ export function constatsContexte(input: CoachInput): Constat[] {
     bw && d7.length >= R.proteinMinLogged
       ? mean(d7.map((i) => Number(i.proteinG) || 0)) / bw
       : null;
-  if (g !== null && g < R.proteinGPerKg)
+  // Arrondi comme à l'écran : « autour de 1,6 g, sous le repère de 1,6 g » n'aurait aucun sens.
+  if (g !== null && r1(g) < R.proteinGPerKg)
     ctx({
       id: 'proteines_basses',
       nature: 'declaration',
@@ -1377,7 +1380,8 @@ export function buildCoach(input: CoachInput): Synthese {
  *  - `moins_de_series` : semaine allégée, charge gardée sans hausse, séries réduites ;
  *  - `alleger_10` : −10 % au pas de l'exercice (comportement « Forme basse ») ;
  *  - `normal` : le plan tel quel (même objet).
- * `referenceReps` : reps de la série de tête de la référence (`headSetOf`), si connues.
+ * La raison dit ce qui change aujourd'hui : « on ajoute 2,5 kg » n'a plus de sens sur une
+ * charge allégée. `referenceReps` : reps de la série de tête de la référence (`headSetOf`).
  */
 export function adaptPlan(
   plan: LoadPlan,
@@ -1385,12 +1389,26 @@ export function adaptPlan(
   opts: { incrementKg?: number | undefined; referenceReps?: number | undefined } = {},
 ): LoadPlan {
   if (!Object.prototype.hasOwnProperty.call(ADAPT_DETAIL, choix)) return plan;
-  const out = {
-    ...plan,
-    details: [...plan.details, ADAPT_DETAIL[choix as keyof typeof ADAPT_DETAIL]],
-  };
+  const out = adapted(plan, choix as keyof typeof ADAPT_DETAIL, opts);
+  if (out.weightKg !== plan.weightKg || out.reps !== plan.reps)
+    out.reason = `Séance adaptée : ${dose(out)} au lieu de ${dose(plan)}.`;
+  return out;
+}
+
+/** « 60 kg × 12 », « 10 reps » au poids du corps. */
+const dose = (p: LoadPlan): string =>
+  p.weightKg > 0 ? `${fmt(p.weightKg, 2)} kg × ${p.reps}` : `${p.reps} reps`;
+
+function adapted(
+  plan: LoadPlan,
+  choix: keyof typeof ADAPT_DETAIL,
+  opts: { incrementKg?: number | undefined; referenceReps?: number | undefined },
+): LoadPlan {
   const refReps = Math.floor(Number(opts.referenceReps));
   const ref = plan.referenceWeightKg;
+  const reduced = ref !== null && plan.weightKg > 0 && plan.weightKg < ref;
+  const detail = (reduced && ADAPT_REDUCED[choix]) || ADAPT_DETAIL[choix];
+  const out = { ...plan, details: [...plan.details, detail] };
   if (choix === 'garder' || choix === 'moins_de_series') {
     if (ref !== null && ref > 0 && plan.weightKg > ref) {
       out.weightKg = ref;
@@ -1413,6 +1431,9 @@ export function adaptPlan(
     // Charge déjà réduite (décharge, reprise) : −10 % de la référence, jamais deux fois.
     const base = ref !== null && ref > plan.weightKg ? ref : plan.weightKg;
     out.weightKg = Math.min(plan.weightKg, lightenWeight(base, opts.incrementKg));
+    // Pas de charge trop gros pour −10 % : au plus la charge de la dernière fois.
+    if (ref !== null && ref > 0) out.weightKg = Math.min(out.weightKg, ref);
+    if (out.weightKg > 0 && out.weightKg >= (ref ?? base)) out.details.splice(-1, 1, ADAPT_KEPT);
   }
   return out;
 }

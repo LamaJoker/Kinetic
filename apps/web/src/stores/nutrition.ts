@@ -285,9 +285,7 @@ export function nutritionStore() {
         const rawLog = (await deps.storage.get<LoggedMeal[]>(KEY_LOG(date))) ?? [];
         const existing = rawLog.find((m) => m.mealName === mealName);
         const nextLog = existing
-          ? rawLog.map((m) =>
-              m.mealName !== mealName ? m : { ...m, items: [...m.items, { food, grams }] },
-            )
+          ? rawLog.map((m) => (m !== existing ? m : { ...m, items: [...m.items, { food, grams }] }))
           : [
               ...rawLog,
               {
@@ -330,24 +328,31 @@ export function nutritionStore() {
       }
     },
 
-    async removeMealItem(mealName: string, idx: number, day?: string): Promise<void> {
+    async removeMealItem(mealName: string, idx: number, day?: string): Promise<boolean> {
       const date = day || this.day || todayIso();
       try {
         const deps = await getDeps();
         const rawLog = (await deps.storage.get<LoggedMeal[]>(KEY_LOG(date))) ?? [];
         // Un repas vidé de son dernier aliment disparaît du journal (sinon l'écran
         // garde un titre de repas sans aucune ligne et l'état vide ne revient pas).
+        // `idx` : rang à l'écran, où deux repas de même nom (synchro) n'en font qu'un.
+        let at = idx;
         const nextLog = rawLog
-          .map((m) =>
-            m.mealName !== mealName ? m : { ...m, items: m.items.filter((_, i) => i !== idx) },
-          )
+          .map((m) => {
+            if (m.mealName !== mealName) return m;
+            const out = at;
+            at -= m.items.length;
+            return { ...m, items: m.items.filter((_, i) => i !== out) };
+          })
           .filter((m) => m.items.length > 0);
         await deps.storage.set(KEY_LOG(date), nextLog);
         // Mutate in-memory only after storage succeeds
         this._put(date, nextLog);
+        return true;
       } catch (err) {
         console.error('[nutrition] removeMealItem failed:', err);
         notify('error', 'Impossible de retirer cet aliment. Réessaie.');
+        return false;
       }
     },
 
@@ -366,8 +371,13 @@ export function nutritionStore() {
         return null;
       }
       const scanned = await fetchFoodByBarcode(code);
-      if (!scanned) {
-        notify('warning', 'Produit introuvable dans OpenFoodFacts.');
+      if (!scanned || scanned === 'offline') {
+        notify(
+          'warning',
+          scanned
+            ? 'Open Food Facts ne répond pas. Réessaie avec du réseau.'
+            : 'Produit introuvable dans OpenFoodFacts.',
+        );
         return null;
       }
       return {
@@ -378,6 +388,7 @@ export function nutritionStore() {
         fatPer100: scanned.fatPer100,
         // Poids d'une portion (proposée par la page Nutrition), absent si inconnu.
         servingSizeG: scanned.servingSizeG,
+        ...(scanned.zeroKcal ? { zeroKcal: scanned.zeroKcal } : {}),
       };
     },
   };

@@ -58,7 +58,7 @@ export interface ProgramCatalogEntry {
   level: 'beginner' | 'intermediate' | 'advanced';
   /**
    * Coefficient training-max : 5/3/1 utilise 0.9 × 1RM "vrai" comme base.
-   * SS / GZCLP utilisent le 1RM direct (1.0).
+   * Starting Strength part du 1RM direct (1.0), Madcow du 5RM (0.86).
    */
   trainingMaxFactor: number;
   description: string;
@@ -80,7 +80,7 @@ export interface OneRepMaxes {
  * 5/3/1 BBB (Boring But Big) — Jim Wendler, 4 semaines.
  *
  * Cycle : 65/75/85 → 70/80/90 → 75/85/95 → deload.
- * BBB : 5x10 @ 50% TM en accessoire après les sets principaux.
+ * BBB : 5x10 @ 50% TM en accessoire après les sets principaux (pas en semaine de deload).
  */
 const FIVE_THREE_ONE: ProgramCatalogEntry = {
   id: '531-bbb',
@@ -98,22 +98,22 @@ const FIVE_THREE_ONE: ProgramCatalogEntry = {
       index: 1,
       label: 'Semaine 1 — 5/5/5+',
       sessions: [
-        oneLiftDay('Press Day', 'overhead_press', [
+        bbbDay('Press Day', 'overhead_press', [
           { intensity: 0.65, reps: 5 },
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 5, amrap: true, note: 'Pousse au max — minimum 5' },
         ]),
-        oneLiftDay('Deadlift Day', 'deadlift', [
+        bbbDay('Deadlift Day', 'deadlift', [
           { intensity: 0.65, reps: 5 },
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 5, amrap: true },
         ]),
-        oneLiftDay('Bench Day', 'bench', [
+        bbbDay('Bench Day', 'bench', [
           { intensity: 0.65, reps: 5 },
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 5, amrap: true },
         ]),
-        oneLiftDay('Squat Day', 'squat', [
+        bbbDay('Squat Day', 'squat', [
           { intensity: 0.65, reps: 5 },
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 5, amrap: true },
@@ -124,22 +124,22 @@ const FIVE_THREE_ONE: ProgramCatalogEntry = {
       index: 2,
       label: 'Semaine 2 — 3/3/3+',
       sessions: [
-        oneLiftDay('Press Day', 'overhead_press', [
+        bbbDay('Press Day', 'overhead_press', [
           { intensity: 0.7, reps: 3 },
           { intensity: 0.8, reps: 3 },
           { intensity: 0.9, reps: 3, amrap: true },
         ]),
-        oneLiftDay('Deadlift Day', 'deadlift', [
+        bbbDay('Deadlift Day', 'deadlift', [
           { intensity: 0.7, reps: 3 },
           { intensity: 0.8, reps: 3 },
           { intensity: 0.9, reps: 3, amrap: true },
         ]),
-        oneLiftDay('Bench Day', 'bench', [
+        bbbDay('Bench Day', 'bench', [
           { intensity: 0.7, reps: 3 },
           { intensity: 0.8, reps: 3 },
           { intensity: 0.9, reps: 3, amrap: true },
         ]),
-        oneLiftDay('Squat Day', 'squat', [
+        bbbDay('Squat Day', 'squat', [
           { intensity: 0.7, reps: 3 },
           { intensity: 0.8, reps: 3 },
           { intensity: 0.9, reps: 3, amrap: true },
@@ -150,22 +150,22 @@ const FIVE_THREE_ONE: ProgramCatalogEntry = {
       index: 3,
       label: 'Semaine 3 — 5/3/1+',
       sessions: [
-        oneLiftDay('Press Day', 'overhead_press', [
+        bbbDay('Press Day', 'overhead_press', [
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 3 },
           { intensity: 0.95, reps: 1, amrap: true, note: 'Top set : pousse pour 3+ reps' },
         ]),
-        oneLiftDay('Deadlift Day', 'deadlift', [
+        bbbDay('Deadlift Day', 'deadlift', [
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 3 },
           { intensity: 0.95, reps: 1, amrap: true },
         ]),
-        oneLiftDay('Bench Day', 'bench', [
+        bbbDay('Bench Day', 'bench', [
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 3 },
           { intensity: 0.95, reps: 1, amrap: true },
         ]),
-        oneLiftDay('Squat Day', 'squat', [
+        bbbDay('Squat Day', 'squat', [
           { intensity: 0.75, reps: 5 },
           { intensity: 0.85, reps: 3 },
           { intensity: 0.95, reps: 1, amrap: true },
@@ -312,6 +312,9 @@ function makeGzclpWeeks(): ProgramWeekSpec[] {
 
 /**
  * Madcow 5x5 — Bill Starr (variante intermédiaire).
+ *
+ * Ses pourcentages portent sur le 5RM (série lourde = 100 % du 5RM), pas sur le 1RM :
+ * 5 reps à 100 % du 1RM sont impossibles. 5RM ≈ 86 % du 1RM (charte RTS).
  */
 const MADCOW: ProgramCatalogEntry = {
   id: 'madcow-5x5',
@@ -320,9 +323,9 @@ const MADCOW: ProgramCatalogEntry = {
   daysPerWeek: 3,
   goal: 'strength',
   level: 'intermediate',
-  trainingMaxFactor: 1.0,
+  trainingMaxFactor: 0.86,
   description:
-    'Variante intermédiaire de la méthode Bill Starr : 3 séances/sem, ramp-up à 5×5 lourd lundi, light mercredi, médium vendredi avec PR optionnel. Progression : +2.5 kg/sem.',
+    'Variante intermédiaire de la méthode Bill Starr : 3 séances/sem, ramp-up à 5×5 lourd lundi, light mercredi, médium vendredi avec PR optionnel. Progression : +2.5 kg/sem. Charges calées sur ton 5RM estimé (86 % du 1RM).',
   citation: 'Bill Starr — Strongest Shall Survive (1976) / Glenn Pendlay (madcow.com)',
   weeks: /* @__PURE__ */ makeMadcowWeeks(),
 };
@@ -499,4 +502,13 @@ function oneLift(liftRef: LiftKey, sets: ProgramSetSpec[]): ProgramExerciseSpec 
 
 function oneLiftDay(name: string, liftRef: LiftKey, sets: ProgramSetSpec[]): ProgramSessionSpec {
   return { name, exercises: [{ liftRef, sets }] };
+}
+
+/**
+ * Jour « Boring But Big » : les séries principales, puis 5×10 léger sur le même mouvement.
+ * Pas d'`Array.from` : appelé au chargement du module, il ferait partir le catalogue au démarrage.
+ */
+function bbbDay(name: string, liftRef: LiftKey, sets: ProgramSetSpec[]): ProgramSessionSpec {
+  const set = { intensity: 0.5, reps: 10 };
+  return { name, exercises: [oneLift(liftRef, sets), oneLift(liftRef, [set, set, set, set, set])] };
 }

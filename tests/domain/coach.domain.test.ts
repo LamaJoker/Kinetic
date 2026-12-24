@@ -476,6 +476,23 @@ describe('contexte (jamais compté)', () => {
     );
   });
 
+  it('protéines : jamais « autour de 1,6 g par kg, sous le repère de 1,6 g »', () => {
+    const at = (proteinG: number) =>
+      constatsContexte(
+        input({
+          intakes: Array.from({ length: 7 }, (_, i) => ({
+            date: day(i + 1),
+            logged: true,
+            kcal: 2000,
+            proteinG,
+          })),
+          weights: [{ date: day(1), weight: 80 }],
+        }),
+      );
+    expect(at(126)).toEqual([]); // 1,575 g/kg : affiché 1,6
+    expect(at(120)[0]?.texte).toContain('autour de 1,5 g par kg');
+  });
+
   it('jours trop peu renseignés : rien', () => {
     const intakes = [{ date: day(1), logged: true, kcal: 900, proteinG: 20 }];
     expect(
@@ -732,6 +749,44 @@ describe('adaptPlan (par-dessus planNextLoad, inchangé)', () => {
       90,
     );
     expect(adaptPlan(base(), 'moins_une_serie')).toMatchObject({ weightKg: 102.5, reps: 8 });
+  });
+
+  it('la raison dit ce qui change : jamais « on ajoute 2,5 kg » sur une charge allégée', () => {
+    const up = base({ reason: 'Fourchette 8-12 remplie : on ajoute 2,5 kg.' });
+    expect(adaptPlan(up, 'alleger_10', { incrementKg: 2.5 }).reason).toBe(
+      'Séance adaptée : 90 kg × 8 au lieu de 102,5 kg × 8.',
+    );
+    expect(adaptPlan(up, 'garder', { referenceReps: 12 }).reason).toBe(
+      'Séance adaptée : 100 kg × 12 au lieu de 102,5 kg × 8.',
+    );
+    const bodyweight = base({ action: 'add_reps', weightKg: 0, referenceWeightKg: 0, reps: 11 });
+    expect(adaptPlan(bodyweight, 'garder', { referenceReps: 10 }).reason).toBe(
+      'Séance adaptée : 10 reps au lieu de 11 reps.',
+    );
+    // Rien ne change dans la charge ni les reps : la raison du plan reste.
+    expect(adaptPlan(up, 'moins_une_serie').reason).toBe(up.reason);
+    // Charge déjà réduite par le coach : pas « même charge que la dernière fois ».
+    const light = base({ action: 'deload', weightKg: 90, reason: 'Décharge' });
+    for (const choix of ['garder', 'moins_de_series'] as const) {
+      const p = adaptPlan(light, choix);
+      expect(p).toMatchObject({ weightKg: 90, reason: 'Décharge' });
+      expect(p.details.at(-1), choix).not.toContain('même charge');
+    }
+  });
+
+  it('alleger_10 sur une petite charge : charge gardée, et la puce le dit', () => {
+    const small = base({ action: 'hold', weightKg: 5, referenceWeightKg: 5 });
+    const kept = adaptPlan(small, 'alleger_10', { incrementKg: 2.5 });
+    expect(kept.weightKg).toBe(5); // plus jamais 2,5 kg (−50 %) annoncé « −10 % »
+    expect(kept.details.at(-1)).toContain('on garde la charge');
+    expect(kept.details.join(' ')).not.toContain('−10 %');
+    // Une hausse prévue ne survit pas à l'allègement : au plus la charge de la dernière fois.
+    const up = base({ action: 'add_load', weightKg: 7.5, referenceWeightKg: 5 });
+    expect(adaptPlan(up, 'alleger_10', { incrementKg: 2.5 }).weightKg).toBe(5);
+    // Assez lourd : −10 % comme avant.
+    const heavy = adaptPlan(base(), 'alleger_10', { incrementKg: 2.5 });
+    expect(heavy.weightKg).toBe(90);
+    expect(heavy.details.at(-1)).toContain('−10 %');
   });
 
   it('adaptSetCount : une série de moins (au moins une) pour moins_une_serie et alleger_10', () => {

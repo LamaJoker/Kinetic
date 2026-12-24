@@ -3,7 +3,13 @@
  * Tranche de `seances()` (seances.page.ts) : méthodes seulement, l’état reste dans la page.
  */
 import type { SeancesPage } from '../seances.page';
-import { ADAPT_CHOICES, ADAPT_TAGS, sessionsCacheVersion, writeDeloadStored } from './shared';
+import {
+  ADAPT_CHOICES,
+  ADAPT_TAGS,
+  ADAPT_TAG_FIRST,
+  sessionsCacheVersion,
+  writeDeloadStored,
+} from './shared';
 import {
   type AdaptationChoix,
   type CoachSession,
@@ -189,7 +195,15 @@ export function coachAdaptSlice(): CoachAdaptSlice {
       if (choice === 'normal') return '';
       const done = this.workSetCount(entry);
       const n = this._setGoal(entry.exerciseId);
-      return `${n === null ? done : `${done}/${n}`} série${(n ?? done) > 1 ? 's' : ''} · ${ADAPT_TAGS[choice]}`;
+      const plan = this._adaptedPlan(entry.exerciseId);
+      const from = plan?.referenceWeightKg ?? this._planFor(entry.exerciseId)?.weightKg ?? 0;
+      // −10 % impossible (poids du corps, pas de charge trop gros) : seule une série saute.
+      const kept = choice === 'alleger_10' && !!plan && plan.weightKg >= from;
+      const tag =
+        /^(?:garder|moins_de_series|alleger_10)$/.test(choice) && !this._refTime(entry.exerciseId)
+          ? ADAPT_TAG_FIRST
+          : ADAPT_TAGS[kept ? 'moins_une_serie' : choice];
+      return `${n === null ? done : `${done}/${n}`} série${(n ?? done) > 1 ? 's' : ''} · ${tag}`;
     },
 
     // ─── Semaine allégée (deload.domain) ──────────────────────────────────────

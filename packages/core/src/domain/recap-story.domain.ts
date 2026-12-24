@@ -79,7 +79,7 @@ function months(r: RecapSummary): Part | null {
     emoji: '🔥',
     kicker: 'Ton mois le plus fort',
     title: cap(name),
-    text: `${max} séances en un mois.`,
+    text: `${max} séance${s(max)} en un mois.`,
     bars: r.months.map((n, i) => ({
       key: String(i),
       label: 'JFMAMJJASOND'[i]!,
@@ -134,7 +134,7 @@ function records(r: RecapSummary, nameOf: (id: string) => string): Part | null {
     rows: r.records.slice(0, 3).map((x) => ({
       key: x.exerciseId,
       label: nameOf(x.exerciseId),
-      value: `${fmt(x.weightKg, 1)} kg × ${x.reps}`,
+      value: `${fmt(x.weightKg, 2)} kg × ${x.reps}`,
     })),
   };
 }
@@ -185,11 +185,11 @@ export function recapStory(r: RecapSummary, nameOf: (exerciseId: string) => stri
     r.heaviest
       ? {
           key: 'charge',
-          plate: `${fmt(r.heaviest.weightKg, 1)} kg max`,
+          plate: `${fmt(r.heaviest.weightKg, 2)} kg max`,
           tone: 'amber',
           emoji: '🏋️',
           kicker: 'Ta charge la plus lourde',
-          big: fmt(r.heaviest.weightKg, 1),
+          big: fmt(r.heaviest.weightKg, 2),
           unit: 'kg',
           text: `${nameOf(r.heaviest.exerciseId)}, ${r.heaviest.reps} rep${s(r.heaviest.reps)}.`,
         }
@@ -245,7 +245,7 @@ export function recapStory(r: RecapSummary, nameOf: (exerciseId: string) => stri
       emoji: '🎉',
       kicker: r.ongoing ? 'Et ce n’est pas fini' : 'Bravo',
       title: year ? `Cap sur ${Number(r.period.key) + 1}` : `Voilà ton mois ${recapOf(r.period)}`,
-      text: 'Ton année, à bout de bras.',
+      text: `Ton ${year ? 'année' : 'mois'}, à bout de bras.`,
       end: true,
     },
   ];

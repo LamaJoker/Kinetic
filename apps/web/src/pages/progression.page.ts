@@ -72,6 +72,8 @@ import {
   type VolumeZone,
   type WeeklyVolumeReport,
   defaultRecapPeriod,
+  recapRange,
+  shiftRecapPeriod,
   isoLocalDay,
   muscleOptionLabel,
   recapLabel,
@@ -936,10 +938,9 @@ export function progression() {
       if (sg.id !== 'variant') return sg.detail;
       const target = this.exercises.find((e) => e.id === p.exerciseId);
       if (!target) return sg.detail;
-      const toLike = (e: Exercise) => ({ ...e, equipment: [e.equipment] });
       const alts = suggestSubstitutions({
-        target: toLike(target),
-        candidates: this.exercises.filter((e) => !e.hidden).map(toLike),
+        target,
+        candidates: this.exercises,
         limit: 2,
       });
       return alts.length
@@ -966,12 +967,20 @@ export function progression() {
 
     // ─── Présentation (anneaux, barres, trophées) ────────────
 
+    /** Mois du bilan : le mois écoulé, ou celui en cours pour qui vient de commencer. */
+    _recapMonth() {
+      const now = new Date();
+      const last = defaultRecapPeriod(now);
+      const { end } = recapRange(last);
+      const before = this.sessions.some((s) => isoLocalDay(s.startedAt) <= end);
+      return this.sessions.length && !before ? shiftRecapPeriod(last, 1) : last;
+    },
     /** Entrée permanente du bilan : le mois écoulé et l'année en cours. */
     get recapMonthTitle(): string {
-      return `Bilan ${recapOf(defaultRecapPeriod(new Date()))}`;
+      return `Bilan ${recapOf(this._recapMonth())}`;
     },
     get recapMonthHref(): string {
-      return `/bilan?periode=${defaultRecapPeriod(new Date()).key}`;
+      return `/bilan?periode=${this._recapMonth().key}`;
     },
     get recapYearTitle(): string {
       return `Bilan ${recapLabel({ kind: 'year', key: String(new Date().getFullYear()) })}`;

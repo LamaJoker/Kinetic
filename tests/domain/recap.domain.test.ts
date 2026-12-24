@@ -164,21 +164,46 @@ describe('buildRecap', () => {
   });
 
   it('régularité, forme, objectifs et comparaison', () => {
-    // Semaines du 26 oct., 2, 9, 16, 23 et 30 nov. : 3 actives sur 6.
-    expect(r.totalWeeks).toBe(6);
+    // Semaines du 2, 9, 16 et 23 nov. : 3 actives sur 4. Celles du 26 oct. et du 30 nov., à
+    // cheval, comptent en octobre et en décembre (leur jeudi), avec leurs 7 jours.
+    expect(r.totalWeeks).toBe(4);
     expect(r.activeWeeks).toBe(3);
-    expect(r.regularityPct).toBe(50);
+    expect(r.regularityPct).toBe(75);
     expect(r.weeklyGoalsHit).toBe(1);
     expect(r.form?.count).toBe(2);
     expect(r.milestones.map((m) => m.title)).toEqual(['Défi : 4 séances']);
     expect(r.vsPrevious.sessionsPct).toBe(300);
   });
 
+  it('arrivé en cours de période : la régularité compte depuis la toute première séance', () => {
+    const bench = [{ exerciseId: 'bp', sets: [set(8, 25)] }];
+    // Première séance le lundi 28 décembre : pas « 1 semaine active sur 53 ».
+    const late = { sessions: [sess('2026-12-28', bench), sess('2026-12-29', bench)] };
+    const now = at('2027-01-01');
+    for (const period of [
+      { kind: 'year', key: '2026' } as const,
+      { kind: 'month', key: '2026-12' } as const,
+    ]) {
+      const { activeWeeks, totalWeeks, regularityPct } = buildRecap(late, period, now);
+      expect([activeWeeks, totalWeeks, regularityPct]).toEqual([1, 1, 100]);
+    }
+    // Première séance un samedi de novembre, puis une semaine sur deux : 16 nov. → 20 déc.
+    const mid = { sessions: ['2026-11-21', '2026-12-05', '2026-12-19'].map((d) => sess(d, bench)) };
+    const year = buildRecap(mid, { kind: 'year', key: '2026' }, at('2026-12-20'));
+    expect([year.activeWeeks, year.totalWeeks, year.regularityPct]).toEqual([3, 5, 60]);
+    // Déjà là avant la période : les semaines sans séance comptent toutes.
+    const december = buildRecap(mid, { kind: 'month', key: '2026-12' }, at('2027-01-02'));
+    expect([december.activeWeeks, december.totalWeeks]).toEqual([2, 5]);
+  });
+
   it('période en cours : régularité jusqu’à aujourd’hui ; période vide', () => {
     const cur = buildRecap(input, { kind: 'month', key: '2026-11' }, at('2026-11-20'));
     expect(cur.ongoing).toBe(true);
     expect(cur.sessions).toBe(4);
-    expect(cur.totalWeeks).toBe(4);
+    // Semaines du 2, 9 et 16 nov. ; celle du 23 s'ajoute le lundi venu.
+    expect(cur.totalWeeks).toBe(3);
+    const monday = buildRecap(input, { kind: 'month', key: '2026-11' }, at('2026-11-23'));
+    expect(monday.totalWeeks).toBe(4);
     const empty = buildRecap(input, { kind: 'month', key: '2026-06' }, at('2026-12-02'));
     expect(empty.empty).toBe(true);
     expect(empty.favorite).toBeNull();
@@ -190,6 +215,48 @@ describe('buildRecap', () => {
     const y = buildRecap(input, { kind: 'year', key: '2026' }, at('2026-12-02'));
     expect(y.sessions).toBe(6);
     expect(y.label).toBe('2026');
+  });
+
+  it('période en cours : comparée à la précédente au même jour, pas à la période entière', () => {
+    const one = (day: string) => sess(day, [{ exerciseId: 'bp', sets: [set(5, 80)] }]);
+    // 2026 : 5 séances par semaine, du 1er janvier au 31 décembre ; 2027 : 1er et 2 janvier.
+    const long: RecapSession[] = [];
+    for (let i = 0; i < 365; i++) {
+      const d = at('2026-01-01');
+      d.setDate(d.getDate() + i);
+      if (i % 7 < 5)
+        long.push(
+          one(
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          ),
+        );
+    }
+    const all = { sessions: [...long, one('2027-01-01'), one('2027-01-02')] };
+    // 3 janvier 2027 : 2 séances contre 3 du 1er au 3 janvier 2026 (et non contre les 261 de l'année).
+    const year = buildRecap(all, { kind: 'year', key: '2027' }, at('2027-01-03'));
+    expect(year.vsPrevious).toEqual({ sessionsPct: -33, tonnagePct: -33 });
+    // Janvier en cours : contre le 1er–3 décembre (mardi à jeudi, 2 séances sur 3 jours ici).
+    const month = buildRecap(all, { kind: 'month', key: '2027-01' }, at('2027-01-03'));
+    const early = all.sessions.filter((s) => /^2026-12-0[123]/.test(s.startedAt)).length;
+    expect(early).toBeGreaterThan(0);
+    expect(month.vsPrevious.sessionsPct).toBe(Math.round(((2 - early) / early) * 100));
+    // Mois plus court avant (31 mars, 29 février) : tout le mois d'avant, sans date impossible.
+    const feb = { sessions: [one('2027-02-01'), one('2027-02-28'), one('2027-03-30')] };
+    expect(
+      buildRecap(feb, { kind: 'month', key: '2027-03' }, at('2027-03-31')).vsPrevious.sessionsPct,
+    ).toBe(-50);
+    const leap = { sessions: [one('2027-02-28'), one('2027-03-01'), one('2028-02-29')] };
+    expect(
+      buildRecap(leap, { kind: 'year', key: '2028' }, at('2028-02-29')).vsPrevious.sessionsPct,
+    ).toBe(0);
+    // Période terminée : toujours la période précédente entière.
+    expect(
+      buildRecap(feb, { kind: 'month', key: '2027-03' }, at('2027-04-02')).vsPrevious.sessionsPct,
+    ).toBe(-50);
+    expect(recapTrendLabel(-33, { kind: 'year', key: '2027' }, true)).toBe('−33 % vs même période');
+    expect(recapTrendLabel(150, { kind: 'month', key: '2027-01' }, true)).toBe(
+      '×2,5 vs même période',
+    );
   });
 
   it('textes et carte à partager', () => {

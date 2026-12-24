@@ -49,6 +49,7 @@ import {
   matchServing,
   sanitizeFood,
   sanitizeServings,
+  plausibleScan,
   scannedServings,
   servingsToGrams,
   servingSummary,
@@ -58,7 +59,10 @@ import {
   withCatalogServings,
   STORAGE_KEYS,
   dayIntake,
+  mealGrams,
+  parseMealText,
   searchFoodDb,
+  type MealLine,
   SHOWN_RECENT_FOODS,
   unloggableDates,
   withUnloggable,
@@ -91,6 +95,7 @@ import { plain } from '../lib/plain';
 import { notify } from '../lib/notify';
 
 interface ScannedFoodEntry {
+  zeroKcal?: true;
   name: string;
   kcalPer100: number;
   proteinPer100: number;
@@ -114,7 +119,7 @@ interface NutritionStoreShape {
   recalculatePlan(): Promise<void>;
   addMealItem(mealName: string, food: unknown, grams: number, date?: string): Promise<boolean>;
   applyDayLog(next: MealLog[], date?: string): Promise<boolean>;
-  removeMealItem(mealName: string, idx: number, date?: string): Promise<void>;
+  removeMealItem(mealName: string, idx: number, date?: string): Promise<boolean>;
   scanBarcode(barcode: string): Promise<ScannedFoodEntry | null>;
 }
 
@@ -132,6 +137,8 @@ interface LocalFood {
   aliases?: unknown;
   /** Mots-clés de recherche (« chocolatine », « mcdo », « resto ») : jamais affichés. */
   keywords?: unknown;
+  /** Mots vagues dont c'est l'aliment d'usage (« riz » : riz blanc cuit), dans une phrase. */
+  usual?: string[];
   /** Portion d'une de mes recettes : le journal garde le lien. */
   recipeId?: string;
   /** Éditeur de recette : « + 1 tranche » (ou « + 100 g ») à côté du résultat. */
@@ -283,6 +290,9 @@ function amount(v: unknown): number {
   return v === '' || v === null || v === undefined ? 0 : Number(v);
 }
 
+const servingsOf = (f: LocalFood | undefined): FoodServing[] | undefined =>
+  f && localToFood(f).servings;
+
 /** Résultat de l'éditeur de recette : « + 1 tranche », « + 100 g » sans portion. */
 export function ingredientAddHint(f: LocalFood): string {
   const s = localToFood(f).servings?.[0];
@@ -338,6 +348,12 @@ interface RecipeDraft {
   servings: number;
   ingredients: FoodPortion[];
   isNew: boolean;
+}
+
+/** Une ligne du repas écrit en une phrase : aliment retenu et poids, modifiables. */
+interface MealRow extends MealLine<LocalFood> {
+  pick: number;
+  grams: number;
 }
 
 let _foodDb: LocalFood[] | null = null;
@@ -412,6 +428,9 @@ export function nutrition() {
     foodHasMore: false,
     /** Une recherche a répondu : « Aucun aliment trouvé » peut s'afficher. */
     foodSearched: false,
+    /** Repas écrit en une phrase, à vérifier avant d'ajouter. */
+    mealLines: [] as MealRow[],
+    mealAdding: false,
     /** Produits de marque (Open Food Facts), à la demande. */
     brandMode: false,
     brandLoading: false,
@@ -1044,8 +1063,8 @@ export function nutrition() {
         });
         if (!(await store.applyDayLog(next, day))) return false;
         hapticLight();
-        this._offerUndo(before, label, day);
         this._afterLogChange(day);
+        this._offerUndo(before, label, day);
         void this._favoritesUsedIn(
           mealName,
           portions.map((p) => p.food),
@@ -1056,6 +1075,17 @@ export function nutrition() {
         notify('error', "Impossible d'ajouter. Réessaie.");
         return false;
       }
+    },
+
+    /** Retire un aliment du journal ; « Annuler » le remet à sa place. */
+    async removeItem(mealName: string, idx: number, dayArg?: string): Promise<void> {
+      const store = Alpine.store('nutrition') as NutritionStoreShape;
+      const day = dayArg || this.shownDay;
+      const before = await this._readDayLog(day);
+      const item = mealPortions(before, mealName)[idx];
+      if (!item || !(await store.removeMealItem(mealName, idx, day))) return;
+      this._afterLogChange(day);
+      this._offerUndo(before, `${item.food.name} retiré`, day);
     },
 
     /** « Annuler » ; hors d'aujourd'hui, le jour visé est dit (« … copié · Hier »). */
@@ -1085,6 +1115,7 @@ export function nutrition() {
      * d'aujourd'hui, inutile après une saisie sur un autre jour.
      */
     _afterLogChange(day?: string): void {
+      this.undoLog = null; // l'« Annuler » d'avant effacerait aussi ce changement
       if ((day && day !== isoDay()) || !Capacitor.isNativePlatform()) return;
       void import('../lib/protein-reminder').then((m) => m.syncProteinReminder());
     },
@@ -1250,7 +1281,7 @@ export function nutrition() {
           label: 'Retirer du repas',
           icon: 'trash',
           danger: true,
-          run: () => store.removeMealItem(mealName, idx, day),
+          run: () => this.removeItem(mealName, idx, day),
         },
       ]);
     },
@@ -1753,6 +1784,78 @@ export function nutrition() {
       return [...known.values(), ...db];
     },
 
+    // ── Un repas en une phrase : « 2 œufs, 150 g de riz » ─────────────────────
+    get hasMealLines(): boolean {
+      return this.mealLines.length > 0;
+    },
+    /** Saisie d'un seul aliment (à la main, quantité) : rien de tout cela sous une phrase. */
+    get manualShown(): boolean {
+      return !this.selectedFood && !this.hasMealLines;
+    },
+    get gramsShown(): boolean {
+      return !this.portionMode && !this.hasMealLines;
+    },
+    get mealReady(): MealRow[] {
+      return this.mealLines.filter((l) => l.choices.length > 0 && amount(l.grams) > 0);
+    },
+    get mealLinesLabel(): string {
+      const n = this.mealReady.length;
+      const kcal = this.mealReady.reduce((sum, l) => sum + this._rowKcal(l), 0);
+      return `Ajouter ${n} aliment${n > 1 ? 's' : ''} · ${Math.round(kcal)} kcal`;
+    },
+    _rowKcal(l: MealRow): number {
+      return ((l.choices[l.pick]?.kcal ?? 0) * amount(l.grams)) / 100;
+    },
+    mealRowHint(l: MealRow): string {
+      return l.choices.length
+        ? `${Math.round(this._rowKcal(l))} kcal`
+        : 'Non trouvé : à ajouter à part';
+    },
+    mealRowPicked(i: number, value: string): void {
+      const l = this.mealLines[i];
+      if (!l) return;
+      l.pick = Number(value);
+      l.grams = mealGrams(plain(l.amount), servingsOf(l.choices[l.pick]));
+    },
+    removeMealRow(i: number): void {
+      this.mealLines = this.mealLines.filter((_, x) => x !== i);
+    },
+    _readMeal(db: LocalFood[], q: string): MealRow[] {
+      const list = this._searchable(db);
+      const eaten = new Set(this.recents.map((r) => foodKey(r.food)));
+      const lines = parseMealText(
+        q,
+        (part, exact) => searchFoodDb(list, part, 60, !exact),
+        (f) => eaten.has(foodKey(f)),
+      );
+      return (lines ?? []).map((l) => ({
+        ...l,
+        pick: 0,
+        grams: mealGrams(l.amount, servingsOf(l.choices[0])),
+      }));
+    },
+    async addMealLines(): Promise<void> {
+      if (this.mealAdding) return;
+      const portions = plain(this.mealReady).map((l) => ({
+        food: localToFood(l.choices[l.pick]!),
+        grams: amount(l.grams),
+      }));
+      if (portions.length === 0) return;
+      this.mealAdding = true;
+      try {
+        const label = `${portions.length} aliment${portions.length > 1 ? 's ajoutés' : ' ajouté'}`;
+        const { mealName } = this.newMeal;
+        if (!(await this._appendPortions(mealName, portions, label))) return;
+        for (const p of portions) await this._remember(p);
+        this.newMeal = emptyMeal(mealName);
+        this.foodQuery = '';
+        this._closeResults();
+        this.showAddForm = false;
+      } finally {
+        this.mealAdding = false;
+      }
+    },
+
     async searchFood(): Promise<void> {
       this.brandMode = false;
       const q = this.foodQuery.trim();
@@ -1762,6 +1865,14 @@ export function nutrition() {
       }
       const db = await loadFoodDb();
       if (q !== this.foodQuery.trim()) return; // tapé entre-temps
+      // Aliment choisi : son nom est dans le champ, ce n'est pas une phrase.
+      this.mealLines = this.selectedFood?.name === q ? [] : this._readMeal(db, q);
+      if (this.hasMealLines) {
+        this.foodResults = [];
+        this.foodHasMore = false;
+        this.foodSearched = false;
+        return;
+      }
       const found = searchFoodDb(this._searchable(db), q, 60);
       this.foodResults = found.slice(0, this.foodLimit);
       this.foodHasMore = found.length > this.foodLimit;
@@ -1777,6 +1888,7 @@ export function nutrition() {
       return this.searchFood();
     },
     _closeResults(): void {
+      this.mealLines = [];
       this.foodResults = [];
       this.foodHasMore = false;
       this.foodSearched = false;
@@ -1896,11 +2008,18 @@ export function nutrition() {
         const food = await store.scanBarcode(code);
         if (!food) return;
         const servings = scannedServings(food.servingSizeG);
+        const told = (text: string): void =>
+          plausibleScan(food)
+            ? notify('success', `${food.name} ${text}`)
+            : notify(
+                'warning',
+                `${food.name} : valeurs absentes ou douteuses sur la fiche, compare avec l’emballage.`,
+              );
         // Éditeur de recette : le produit devient un ingrédient (1 portion ou 100 g, à ajuster).
         if (this.sheetMode === 'recipe') {
           this.addIngredient({ ...food, servings }, servings[0]?.g ?? 100);
           this.barcode = '';
-          notify('success', `${food.name} ajouté à la recette — ajuste la quantité`);
+          told('ajouté à la recette — ajuste la quantité');
           return;
         }
         this.selectedFood = null;
@@ -1920,7 +2039,7 @@ export function nutrition() {
         );
         this.foodQuery = food.name;
         this._closeResults();
-        notify('success', `${food.name} trouvé — vérifie la quantité ✓`);
+        told('trouvé — vérifie la quantité ✓');
       } finally {
         this.scanning = false;
       }

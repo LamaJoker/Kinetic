@@ -9,7 +9,7 @@ const stored = new Map<string, unknown>();
 const storage = {
   get: vi.fn(async (k: string) => stored.get(k) ?? null),
   set: vi.fn(async (k: string, v: unknown) => void stored.set(k, v)),
-  remove: vi.fn(),
+  remove: vi.fn(async (k: string) => void stored.delete(k)),
   keys: vi.fn(async () => [...stored.keys()]),
   clear: vi.fn(),
 };
@@ -337,6 +337,93 @@ describe('objectif de poids peu plausible (garde-fou)', () => {
   });
 });
 
+describe('objectif de poids retiré', () => {
+  const GOAL = STORAGE_KEYS.BODYWEIGHT_GOAL;
+
+  it('champ « Objectif » vidé : retiré, il ne revient pas à la visite suivante', async () => {
+    stored.set(GOAL, 70);
+    const s = bodyweight();
+    await s.init();
+    expect(s.hasGoal).toBe(true);
+    s.goalWeight = null; // champ vidé (x-model.number)
+    s.onGoalInput();
+    await s.onGoalChange();
+    expect(stored.has(GOAL)).toBe(false);
+    const next = bodyweight();
+    await next.init();
+    expect(next.goalWeight).toBeNull();
+    // Rien n'était enregistré : rien à retirer.
+    storage.remove.mockClear();
+    await next.onGoalChange();
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('frappe illisible (« - » : rien n’arrive au champ) : l’objectif enregistré reste', async () => {
+    stored.set(GOAL, 70);
+    const s = bodyweight();
+    await s.init();
+    await s.onGoalChange(); // sortie du champ, voir lib/number-typing.ts
+    expect(stored.get(GOAL)).toBe(70);
+  });
+});
+
+describe('objectif de poids qui change de sens (sèche puis prise de masse)', () => {
+  const GOAL = STORAGE_KEYS.BODYWEIGHT_GOAL;
+  const change = async (s: ReturnType<typeof bodyweight>, goal: number) => {
+    s.goalWeight = goal;
+    s.onGoalInput();
+    await s.onGoalChange();
+  };
+
+  it('80 → 75 kg puis objectif 78 kg : « Encore 3,0 kg », pas « dépassé »', async () => {
+    stored.set(GOAL, 75);
+    stored.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [bw(daysAgo(60), 80), bw(daysAgo(1), 75)]);
+    const s = bodyweight();
+    await s.init();
+    expect(s.goalText).toBe('Objectif atteint');
+    await change(s, 78);
+    expect(s.goalText).toBe('Encore 3,0 kg');
+    expect(s.goalProgress).toBe(0);
+    expect(s.toneClass(0.5)).toBe('text-kinetic-teal'); // une prise est favorable
+    // Retrouvé à la visite suivante, et l'avancée se compte depuis ce départ.
+    s.newWeight = 76.5;
+    await s.addEntry();
+    const next = bodyweight();
+    await next.init();
+    expect(next.goalProgress).toBeCloseTo(50, 6);
+    // De nouveau une sèche : nouveau départ.
+    await change(next, 72);
+    expect(next.goalText).toBe('Encore 4,5 kg');
+    expect(next.goalProgress).toBe(0);
+  });
+
+  it('même sens, objectif précisé en route : le départ ne change pas', async () => {
+    stored.set(GOAL, 80);
+    stored.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [bw(daysAgo(60), 90), bw(daysAgo(1), 85)]);
+    const s = bodyweight();
+    await s.init();
+    await change(s, 78);
+    expect(s.goalProgress).toBeCloseTo((5 / 12) * 100, 6);
+    // Dépassé à une visite suivante, sans changer l'objectif : toujours « dépassé ».
+    const next = bodyweight();
+    await next.init();
+    next.newWeight = 77;
+    await next.addEntry();
+    expect(next.goalText).toBe('Objectif dépassé de 1,0 kg');
+    expect(stored.has(STORAGE_KEYS.BODYWEIGHT_GOAL_SINCE)).toBe(false);
+  });
+
+  it('objectif saisi avec une pesée après des mois sans pesée : il part de cette pesée', async () => {
+    stored.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [bw(daysAgo(200), 80)]);
+    const s = bodyweight();
+    await s.init();
+    s.newWeight = 75;
+    await change(s, 78);
+    await s.addEntry();
+    expect(s.goalText).toBe('Encore 3,0 kg');
+  });
+});
+
 describe('pesées et Apple Santé (raccourci iPhone)', () => {
   it('supprimer une pesée écarte ce jour des prochains imports Santé', async () => {
     const s = bodyweight();
@@ -442,5 +529,61 @@ describe('pesées et Apple Santé (raccourci iPhone)', () => {
     expect(saved.updatedAt).toEqual(expect.any(String));
     expect(saved).not.toHaveProperty('source');
     expect(saved).not.toHaveProperty('healthAt');
+  });
+});
+
+describe('page laissée ouverte jusqu’au lendemain', () => {
+  const EVENING = new Date(2026, 10, 21, 22, 0);
+  const MORNING = new Date(2026, 10, 22, 7, 30);
+  const nextDay = () => {
+    vi.setSystemTime(MORNING);
+    window.dispatchEvent(new Event(STORAGE_KEYS.EVENT_NEW_DAY));
+  };
+  beforeEach(() => void vi.useFakeTimers({ now: EVENING, toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('la pesée du matin part à la bonne date, sans proposer d’écraser celle de la veille', async () => {
+    stored.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [bw('2026-11-21', 72.5)]);
+    const s = bodyweight();
+    await s.init();
+    nextDay();
+    expect(s.newDate).toBe('2026-11-22');
+    s.newWeight = 72.1;
+    await s.addEntry();
+    expect(s.askReplace).toBe(false);
+    expect(s.entries.map((e) => [e.date, e.weight])).toEqual([
+      ['2026-11-21', 72.5],
+      ['2026-11-22', 72.1],
+    ]);
+  });
+
+  it('date choisie ou pesée en cours de modification : on n’y touche pas ; page fermée : rien', async () => {
+    stored.set(STORAGE_KEYS.BODYWEIGHT_ENTRIES, [bw('2026-11-21', 72.5)]);
+    const s = bodyweight();
+    await s.init();
+    s.newDate = '2026-11-15';
+    nextDay();
+    expect(s.newDate).toBe('2026-11-15');
+
+    vi.setSystemTime(EVENING);
+    const edit = bodyweight();
+    await edit.init();
+    edit.startEdit(edit.entries[0]!);
+    nextDay();
+    expect(edit.newDate).toBe('2026-11-21');
+
+    edit.destroy();
+    s.destroy();
+    expect(listeners.get(STORAGE_KEYS.EVENT_NEW_DAY)?.size ?? 0).toBe(0);
+  });
+
+  it('mensurations : même chose', async () => {
+    const s = mensurations();
+    await s.init();
+    await s.init(); // « Tirer pour rafraîchir »
+    nextDay();
+    expect(s.fDate).toBe('2026-11-22');
+    s.destroy();
+    expect(listeners.get(STORAGE_KEYS.EVENT_NEW_DAY)?.size ?? 0).toBe(0);
   });
 });

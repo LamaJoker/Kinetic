@@ -1,5 +1,6 @@
 ﻿import { writeBodyweight } from '../lib/health';
 import { healthShortcutsAvailable } from '../lib/health-shortcut-gate';
+import { onNewDay } from '../lib/new-day';
 import { localIsoDate } from '../lib/widget';
 import { loc } from '../lib/num';
 import {
@@ -152,11 +153,14 @@ export function bodyweight() {
     _undoTimer: null as ReturnType<typeof setTimeout> | null,
     /** Écoute de l'import Apple Santé (pesées relues). */
     _onHealth: null as (() => void) | null,
+    _stopNewDay: null as (() => void) | null,
     goalWeight: null as number | null,
     /** Objectif modifié dans cette visite : seul un objectif modifié bloque ou est enregistré. */
     goalDirty: false,
     /** Valeur d'objectif dont l'erreur est affichée (fixée à la fin de la saisie, pas à chaque frappe). */
     goalChecked: null as number | null,
+    /** Jour de la pesée d'où part l'objectif (vide : première pesée). */
+    goalSince: '',
     period: 90,
     /** Historique : mode édition (corbeilles visibles) et liste complète. */
     editing: false,
@@ -280,18 +284,34 @@ export function bodyweight() {
     },
     /**
      * Fin de saisie (sortie du champ / validation) : l'erreur éventuelle s'affiche ; un
-     * objectif plausible est enregistré tout de suite, sans attendre une pesée.
+     * objectif plausible est enregistré tout de suite, sans attendre une pesée ; champ vidé :
+     * objectif retiré.
      */
     async onGoalChange(): Promise<void> {
       this.goalChecked = this.goalWeight;
+      if (!this.goalDirty || goalWeightIssue(this.goalWeight)) return;
       const goal = goalWeightValue(this.goalWeight);
-      if (!this.goalDirty || goal === null || goalWeightIssue(goal)) return;
       try {
-        const deps = await getDeps();
-        await deps.storage.set(STORAGE_KEY_GOAL, goal);
+        if (goal === null) await (await getDeps()).storage.remove(STORAGE_KEY_GOAL);
+        else await this._saveGoal(goal);
       } catch (err) {
         notifyWriteFailed("l'objectif", err);
       }
+    },
+    /** À rebours du chemin déjà fait (sèche puis prise de masse), l'objectif part du poids actuel. */
+    async _saveGoal(goal: number): Promise<void> {
+      const { storage } = await getDeps();
+      const now = this.latest;
+      const from = this._goalStart;
+      if (now && from && (goal - now.weight) * (now.weight - from.weight) < 0) {
+        await storage.set(STORAGE_KEYS.BODYWEIGHT_GOAL_SINCE, now.date);
+        this.goalSince = now.date;
+      }
+      await storage.set(STORAGE_KEY_GOAL, goal);
+    },
+    /** Pesée d'où se compte l'avancée vers l'objectif. */
+    get _goalStart(): BodyweightEntry | undefined {
+      return this.entries.find((e) => e.date >= this.goalSince);
     },
     /** Objectif renseigné ET plausible : seul celui-ci pilote l'anneau, « Encore … » et les couleurs. */
     get hasGoal(): boolean {
@@ -355,11 +375,11 @@ export function bodyweight() {
       if (t === null || !w) return '';
       return `${this.signed(t)} kg/sem (${this.signed((t / w) * 100)} %)`;
     },
-    /** Progression signée vers l'objectif (départ = première pesée), null sans objectif. */
+    /** Progression signée vers l'objectif (départ : `_goalStart`), null sans objectif. */
     get _goal(): GoalProgress | null {
       if (!this.hasGoal || !this.goalWeight || !this.latest) return null;
       return computeGoalProgress({
-        startKg: this.entries[0]?.weight ?? this.latest.weight,
+        startKg: this._goalStart?.weight ?? this.latest.weight,
         latestKg: this.latest.weight,
         goalKg: this.goalWeight,
       });
@@ -418,13 +438,15 @@ export function bodyweight() {
     async init(): Promise<void> {
       try {
         const deps = await getDeps();
-        const [stored, goal] = await Promise.all([
+        const [stored, goal, since] = await Promise.all([
           deps.storage.get(STORAGE_KEY_ENTRIES),
           deps.storage.get(STORAGE_KEY_GOAL),
+          deps.storage.get(STORAGE_KEYS.BODYWEIGHT_GOAL_SINCE),
         ]);
         this.entries = Array.isArray(stored) ? sortByDate(stored as BodyweightEntry[]) : [];
         // Objectif déjà retouché pendant la lecture : gardé.
         if (typeof goal === 'number' && !this.goalDirty) this.goalWeight = this.goalChecked = goal;
+        if (typeof since === 'string') this.goalSince = since;
         this.entriesRead = true;
         // « Peu plausible : à corriger dans Nouvelle pesée » : le champ est sous les yeux.
         if (this.goalIssue) this.entryOpen = true;
@@ -437,6 +459,11 @@ export function bodyweight() {
         window.removeEventListener(STORAGE_KEYS.EVENT_HEALTH_IMPORTED, this._onHealth);
       this._onHealth = () => void this.reloadEntries();
       window.addEventListener(STORAGE_KEYS.EVENT_HEALTH_IMPORTED, this._onHealth);
+      // Page restée ouverte jusqu'au lendemain : la pesée du matin ne part pas à la date d'hier.
+      this._stopNewDay?.();
+      this._stopNewDay = onNewDay((from, to) => {
+        if (!this.editingDate && this.newDate === from) this.newDate = to;
+      });
     },
 
     /**
@@ -466,6 +493,7 @@ export function bodyweight() {
       if (this._onHealth)
         window.removeEventListener(STORAGE_KEYS.EVENT_HEALTH_IMPORTED, this._onHealth);
       this._onHealth = null;
+      this._stopNewDay?.();
       if (this._undoTimer) clearTimeout(this._undoTimer);
     },
 
@@ -500,12 +528,13 @@ export function bodyweight() {
         await deps.storage.set(STORAGE_KEY_ENTRIES, next);
         // Pesée déplacée à une autre date : l'ancien jour n'est pas recréé par Santé.
         if (editing && editing !== date) await dismissHealthWeight(deps.storage, editing);
+        this.entries = next;
         // Seul un objectif modifié ET plausible est écrit (jamais 15 kg ni -5 kg).
         const goal = goalWeightValue(this.goalWeight);
         if (this.goalDirty && goal !== null && !goalWeightIssue(goal)) {
-          await deps.storage.set(STORAGE_KEY_GOAL, goal);
+          await this._saveGoal(goal);
+          this.goalDirty = false;
         }
-        this.entries = next;
         // Le formulaire ne disparaît pas sous le doigt : plusieurs dates à la suite possibles.
         if (!editing) this.entryOpen = true;
         window.dispatchEvent(new Event(BODY_CHANGED_EVENT));
@@ -632,7 +661,7 @@ export function bodyweight() {
     _goodWhenDown(): boolean {
       const g = this._goal;
       // Objectif = poids de départ (maintien) : comme sans objectif, une baisse est favorable.
-      return g ? g.goodWhenDown || this.goalWeight === (this.entries[0]?.weight ?? null) : true;
+      return g ? g.goodWhenDown || this.goalWeight === (this._goalStart?.weight ?? null) : true;
     },
 
     /** Classe de couleur d'une variation : vert si favorable, rouge sinon, gris si stable. */
@@ -648,12 +677,12 @@ export function bodyweight() {
       return d > 0 ? '-rotate-45' : 'rotate-45';
     },
 
-    /** Variation signée formatée : « +0.4 », « −0.3 », « 0.0 ». */
+    /** Variation signée formatée : « +0,4 », « −0,3 », « 0,0 » (jamais « +0,0 »). */
     signed(d: number | null | undefined): string {
       const v = d ?? 0;
-      if (v > 0) return '+' + loc(v.toFixed(1));
-      if (v < 0) return '\u2212' + loc(Math.abs(v).toFixed(1));
-      return loc(v.toFixed(1));
+      const abs = Math.abs(v).toFixed(1);
+      if (abs === '0.0') return loc(abs);
+      return (v > 0 ? '+' : '\u2212') + loc(abs);
     },
 
     /** Parcours au doigt de la courbe (directive x-scrub) : un point par pesée. */
@@ -685,8 +714,8 @@ export function bodyweight() {
         typeof document !== 'undefined' &&
         document.documentElement.getAttribute('data-mode') === 'light';
       const areaTop = isLight ? '0.2' : '0.3';
-      const sum = pts.reduce((a, e) => a + e.weight, 0);
-      const version = `${isLight ? 'l' : 'd'}:${sum}:${pts.length}:${pts[0]?.date ?? ''}:${pts.at(-1)?.date ?? ''}:${pts.at(-1)?.weight ?? ''}:${this.goalWeight ?? ''}:${this.period}`;
+      // Chaque pesée compte : une date corrigée au milieu de la série redessine la courbe.
+      const version = `${isLight ? 'l' : 'd'}:${this.goalWeight ?? ''}:${pts.map((e) => `${e.date}=${e.weight}`).join()}`;
       if (this._chartSvgVersion === version && this._chartSvgCache) return this._chartSvgCache;
 
       const { W, H, plotL, plotR, plotB, lo, hi, goal, showGoal, sy, coords } =

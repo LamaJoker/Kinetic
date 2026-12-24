@@ -153,7 +153,7 @@ function dateIso(offset: number): string {
 
 function dateLabel(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString('fr-FR', {
+    return new Date(`${iso}T12:00`).toLocaleDateString('fr-FR', {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -286,6 +286,8 @@ export function vitaliteStore() {
           p.then((v) => v ?? null),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
         ]);
+      // Nouveau jour, app restée ouverte : la nuit et les pas de la veille ne valent plus.
+      if (withHealth) this.healthSteps = this.healthSleep = null;
       try {
         const deps = await getDeps();
         const today = todayIso();
@@ -304,6 +306,9 @@ export function vitaliteStore() {
         this._intervalLastDone = intervalLastDone ?? {};
         this._recomputeHiddenSpecsList();
         this.tasks = this._visibleTasks(doneIds);
+        // Nouveau jour ou synchro : l'historique déjà lu n'est plus à jour.
+        if (this.showHistory) void this.loadHistory();
+        else this.historyDays = [];
       } catch (err) {
         console.error('[vitalite] init failed:', err);
         this.tasks = buildTasks([]);
@@ -859,7 +864,9 @@ export function vitaliteStore() {
             date,
             label: dateLabel(date),
             doneIds,
-            tasks: doneIds.map((id) => taskMap.get(id) ?? { id, title: id, icon: '✓' }),
+            tasks: doneIds.map(
+              (id) => taskMap.get(id) ?? { id, title: 'Tâche supprimée', icon: '✓' },
+            ),
           };
         });
         this._computeRegularity(taskMap);

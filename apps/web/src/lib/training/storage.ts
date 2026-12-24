@@ -5,6 +5,7 @@ import {
   mergeCatalog,
   mergeExerciseLists,
   needsCatalogUpdate,
+  readMany,
 } from '@kinetic/core';
 import type { Exercise, WorkoutSession, WorkoutTemplate } from './types';
 import { DEFAULT_EXERCISES, DEFAULT_TEMPLATES } from './seed';
@@ -288,8 +289,16 @@ function installSyncListener(): void {
   });
 }
 
-function cloneSessions(list: WorkoutSession[]): WorkoutSession[] {
-  return typeof structuredClone === 'function' ? structuredClone(list) : plain(list);
+/**
+ * Copie de données JSON (contrat du stockage). Écrite à la main : `structuredClone` est trois
+ * à cinq fois plus lent sur un gros historique, et chaque page demande sa copie de la liste.
+ */
+function copyJson<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map((item: unknown) => copyJson(item)) as T;
+  const copy = { ...value };
+  for (const key in copy) copy[key] = copyJson(copy[key]);
+  return copy;
 }
 
 /**
@@ -301,7 +310,7 @@ function cloneSessions(list: WorkoutSession[]): WorkoutSession[] {
 export function loadSessions(storage: StoragePort): Promise<WorkoutSession[]> {
   installSyncListener();
   const pending = sessionsInflight.get(storage);
-  if (pending) return pending.then(cloneSessions);
+  if (pending) return pending.then((list) => copyJson(list));
   const run = readSessions(storage);
   sessionsInflight.set(storage, run);
   const clear = (): void => {
@@ -324,10 +333,10 @@ async function readSessions(storage: StoragePort): Promise<WorkoutSession[]> {
   const signature = [...keys].sort().join('\n');
   const cached = sessionsCache.get(base);
   if (cached && cached.signature === signature && cached.generation === generationOf(base)) {
-    return cloneSessions(cached.sessions);
+    return copyJson(cached.sessions);
   }
 
-  const values = await Promise.all(keys.map((k) => storage.get<unknown>(k)));
+  const values = await readMany<unknown>(storage, keys);
   const sessions = values.filter(isSession);
 
   // Filet : si le fold a échoué, on lit quand même le legacy (sans doublons).
@@ -342,7 +351,7 @@ async function readSessions(storage: StoragePort): Promise<WorkoutSession[]> {
   sessions.sort(byStartedAt);
   // Écriture ou synchro pendant la lecture : résultat servi, mais pas gardé.
   if (complete && generation === generationOf(base)) {
-    sessionsCache.set(base, { signature, generation, sessions: cloneSessions(sessions) });
+    sessionsCache.set(base, { signature, generation, sessions: copyJson(sessions) });
   }
   return sessions;
 }

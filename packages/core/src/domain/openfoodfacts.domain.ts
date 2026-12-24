@@ -25,6 +25,8 @@ export interface ScannedFood {
   fatPer100: number;
   /** Taille d'une portion en grammes, si renseignée par OpenFoodFacts. */
   servingSizeG?: number;
+  /** La fiche dit bien 0 kcal (eau, thé, soda zéro) : ce n'est pas une valeur absente. */
+  zeroKcal?: true;
 }
 
 const KJ_PER_KCAL = 4.184;
@@ -74,8 +76,11 @@ export function parseOpenFoodFactsProduct(barcode: string, payload: unknown): Sc
   const carbs = num(nutr['carbohydrates_100g']);
   const fat = num(nutr['fat_100g']);
 
-  // Énergie : kcal direct > kJ converti > Atwater à partir des macros
-  let kcal = num(nutr['energy-kcal_100g']) || num(nutr['energy-kcal']);
+  // Énergie : kcal direct > kJ converti > Atwater à partir des macros. « energy-kcal » seul
+  // n'est pas lu : sans poids de portion connu, c'est la valeur d'une portion.
+  let kcal = num(nutr['energy-kcal_100g']);
+  // Bien plus que du gras pur : des kJ recopiés dans la case des kcal.
+  if (kcal > 950) kcal /= KJ_PER_KCAL;
   if (kcal === 0) {
     const kj = num(nutr['energy_100g']) || num(nutr['energy-kj_100g']);
     if (kj > 0) kcal = kj / KJ_PER_KCAL;
@@ -107,7 +112,21 @@ export function parseOpenFoodFactsProduct(barcode: string, payload: unknown): Sc
     carbsPer100: round1(carbs),
     fatPer100: round1(fat),
     ...(servingSizeG > 0 ? { servingSizeG } : {}),
+    ...(kcal === 0 && parseFloat(String(nutr['energy-kcal_100g'] ?? nutr['energy_100g'])) === 0
+      ? { zeroKcal: true as const }
+      : {}),
   };
+}
+
+/** Valeurs connues et possibles pour 100 g (une fiche est écrite par n'importe qui). */
+export function plausibleScan(
+  f: Pick<ScannedFood, 'kcalPer100' | 'proteinPer100' | 'carbsPer100' | 'fatPer100' | 'zeroKcal'>,
+): boolean {
+  return (
+    (f.kcalPer100 > 0 || f.zeroKcal === true) &&
+    f.kcalPer100 <= 900 &&
+    f.proteinPer100 + f.carbsPer100 + f.fatPer100 <= 105
+  );
 }
 
 /**
@@ -126,8 +145,7 @@ export function parseOpenFoodFactsSearch(payload: unknown, limit = 12): ScannedF
     const food = parseOpenFoodFactsProduct(String(hit['code'] ?? ''), {
       product: { ...hit, product_name: name },
     });
-    if (!food || food.kcalPer100 <= 0 || food.kcalPer100 > 900) continue;
-    if (food.proteinPer100 + food.carbsPer100 + food.fatPer100 > 105) continue;
+    if (!food || food.kcalPer100 <= 0 || !plausibleScan(food)) continue;
     const key = `${food.name}|${food.brand ?? ''}`.toLocaleLowerCase('fr-FR');
     if (seen.has(key)) continue;
     seen.add(key);

@@ -31,6 +31,7 @@ import {
   buildCoach,
   forbiddenIn,
   localDay,
+  type AdaptationChoix,
   type Synthese,
 } from '../../packages/core/src/index.js';
 import { lea, marc, nora, sam, tom } from '../fixtures/coach/personas';
@@ -292,6 +293,25 @@ describe('plan adapté par-dessus planNextLoad', () => {
     expect(page.sameAsLastLabel(page.currentEntries[0]!)).toBe('90×8');
   });
 
+  it('raison affichée : celle de la charge adaptée, pas « on ajoute du poids »', () => {
+    const page = pageWith();
+    expect(page.planReason('bench')).toMatch(/on ajoute/);
+    page._adapt = { sessionId: 'now', choice: 'garder', from: 'convergence' };
+    expect(page.planReason('bench')).toMatch(/^Séance adaptée : 60 kg × 12 au lieu de /);
+    const message = page.coachAdvice('bench')!.message;
+    expect(message).not.toMatch(/on ajoute/);
+    expect(message).toMatch(/^Séance adaptée : .* Vise 60 kg × 12 @ RPE /);
+  });
+
+  it('alleger_10 sur une petite charge : même charge, une série de moins, étiquette juste', () => {
+    const page = pageWith([set(5, 8), set(5, 8)]);
+    page.currentSession!.entries[0]!.target = { sets: 3, reps: 10, rpe: 8 };
+    page._adapt = { sessionId: 'now', choice: 'alleger_10', from: 'declaration' };
+    expect(page._planNow('bench')?.weightKg).toBe(5);
+    expect(page.sameAsLastLabel(page.currentEntries[0]!)).toBe('5×8');
+    expect(page.adaptedSetsLabel(page.currentEntries[0]!)).toBe('0/2 séries · une série de moins');
+  });
+
   it('nombre de séries prévues : une de moins pour moins_une_serie et alleger_10', () => {
     const page = pageWith();
     page.currentSession!.entries[0]!.target = { sets: 3, reps: 10, rpe: 8 };
@@ -304,6 +324,20 @@ describe('plan adapté par-dessus planNextLoad', () => {
     expect(page.adaptedSetsLabel(entry)).toBe('0/2 séries · −10 %');
     page._adapt = { sessionId: 'now', choice: 'rpe_moins_1', from: 'convergence' };
     expect(page.adaptedSetsLabel(entry)).toBe('0/3 séries · RPE −1');
+  });
+
+  it('exercice jamais fait : « commence léger », pas « même charge » ni « −10 % »', () => {
+    const page = pageWith([]);
+    page.sessions = [];
+    page.currentSession!.entries[0]!.target = { sets: 4, reps: 8, rpe: 8 };
+    const label = (choice: AdaptationChoix) => {
+      page._adapt = { sessionId: 'now', choice, from: 'declaration' };
+      return page.adaptedSetsLabel(page.currentEntries[0]!);
+    };
+    expect(label('garder')).toBe('0/4 séries · commence léger');
+    expect(label('alleger_10')).toBe('0/3 séries · commence léger');
+    expect(label('moins_une_serie')).toBe('0/3 séries · une série de moins');
+    expect(label('rpe_moins_1')).toBe('0/4 séries · RPE −1');
   });
 
   it('lot du coach pas encore chargé : plan d’origine, puis plan adapté au chargement', async () => {
