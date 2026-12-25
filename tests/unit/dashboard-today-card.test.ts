@@ -32,6 +32,26 @@ describe('accueil — carte du jour', () => {
     expect(page.todayTitle).toBe('Pull A');
     expect(page.todayKicker).toBe('Séance du jour');
     expect(page.nextDetail).toBe('5 exercices, 16 séries');
+    Object.assign(page.training!.next!, { exerciseCount: 1, setCount: 1 });
+    expect(page.nextDetail).toBe('1 exercice, 1 série');
+  });
+
+  it('programme suivi : le jour de la prochaine séance, sinon « Séance du jour »', () => {
+    const page = pageWithNext();
+    page.training!.next!.when = '';
+    expect(page.todayKicker).toBe('Séance du jour');
+    page.training!.next!.when = 'demain';
+    expect(page.todayKicker).toBe('Prochaine séance : demain');
+    // Déjà entraîné aujourd’hui : le même message qu’avant.
+    page.training!.daysSinceLast = 0;
+    expect(page.todayKicker).toBe('Déjà entraîné aujourd’hui — prochaine séance');
+  });
+
+  it('échauffement : le modèle, ou le nom d’une séance pas encore créée', () => {
+    const page = pageWithNext();
+    expect(page.warmupHref).toBe('/mobilite?seance=pull-a');
+    page.training!.next!.templateId = 'Haut du corps B';
+    expect(page.warmupHref).toBe('/mobilite?seance=Haut%20du%20corps%20B');
   });
 
   it('séance en cours : son nom, « Séance en cours », « Reprendre la séance »', () => {

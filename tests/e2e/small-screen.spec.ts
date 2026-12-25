@@ -138,11 +138,13 @@ for (const width of [320, 360, 390]) {
     await page.goto(`${BASE}/programs`);
     await ready(page);
     await page.getByRole('button', { name: /5\/3\/1 BBB/ }).click();
+    await page.getByRole('button', { name: 'Suivre ce programme' }).click();
+    await expect(page.getByText('Programme suivi ✓')).toBeVisible();
     for (const size of ['xlarge', 'normal']) {
       await page.evaluate((v) => localStorage.setItem('kinetic:text-size', v), size);
       await page.reload();
       await ready(page);
-      // Le programme choisi est retenu : ses quatre mouvements, nommés en français.
+      // Le programme suivi se rouvre : ses quatre mouvements, nommés en français.
       await expect(page.getByLabel('Développé militaire')).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       for (const lift of ['overhead_press', 'deadlift', 'bench', 'squat'])
@@ -311,6 +313,8 @@ for (const [width, size, label] of [
         await buttons.first().click();
         await expect(buttons.filter({ visible: true }).nth(3)).toBeVisible();
       }
+      if (path === '/program')
+        await expect(outlet.getByRole('list', { name: 'Jours de la semaine' })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => collisions(page), { message: path }).toEqual([]);
     }

@@ -4,8 +4,20 @@ import { getDeps } from '../deps';
 import { navigate } from '../router';
 import { loadWeekPlan } from '../lib/lazy-component';
 import type { PlanTodayDetail } from '../components/week-plan';
+import { templateFor, type PlannedSession } from '../lib/program-week';
 import { notify } from '../lib/notify';
+import {
+  lineGoal,
+  loadSplitSessions,
+  missingTensions,
+  prepareSplit,
+  toPrepare,
+  type SplitSessions,
+} from '../lib/split-sessions';
+import { tensionTag, type TensionTag } from '../lib/tension-tag';
+import { loadTemplates } from '../lib/training/storage';
 import { openTemplateEditor } from '../lib/training/template-editor-nav';
+import type { WorkoutTemplate } from '../lib/training/types';
 
 interface ProgramDay {
   dayOfWeek: number;
@@ -38,87 +50,36 @@ interface TodoExercise {
   id: string;
   name: string;
   sets: number;
-  targetReps: number;
-  targetRpe: number;
+  /** « 3×10 reps · RPE 8 ». */
+  goal: string;
+  /** « En étirement », « En contraction ». */
+  tag: TensionTag;
   done: boolean;
 }
 
-interface ExerciseRecord {
-  id: string;
-  muscles?: string[];
-}
-
-interface TrainingTemplate {
-  id: string;
-  name: string;
-  createdAt: string;
-  exercises: Array<{
-    exerciseId: string;
-    sets: number;
-    targetReps: number;
-    targetRpe: number;
-  }>;
-}
-
-// PRESET_SPLITS imported from @kinetic/core — single source of truth
-
-const FALLBACK_EXERCISES: Record<string, TodoExercise[]> = {
-  push: [
-    { id: 'pp1', name: 'Développé couché', sets: 4, targetReps: 8, targetRpe: 8, done: false },
-    { id: 'pp2', name: 'Développé incliné', sets: 3, targetReps: 10, targetRpe: 8, done: false },
-    { id: 'pp3', name: 'Élévations latérales', sets: 3, targetReps: 15, targetRpe: 8, done: false },
-    { id: 'pp4', name: 'Extensions triceps', sets: 3, targetReps: 12, targetRpe: 8, done: false },
-  ],
-  pull: [
-    { id: 'pl1', name: 'Tractions', sets: 4, targetReps: 8, targetRpe: 8, done: false },
-    { id: 'pl2', name: 'Rowing barre', sets: 4, targetReps: 8, targetRpe: 8, done: false },
-    { id: 'pl3', name: 'Curl biceps', sets: 3, targetReps: 12, targetRpe: 8, done: false },
-  ],
-  jambes: [
-    { id: 'j1', name: 'Squat', sets: 4, targetReps: 6, targetRpe: 8, done: false },
-    { id: 'j2', name: 'Leg press', sets: 3, targetReps: 12, targetRpe: 8, done: false },
-    {
-      id: 'j3',
-      name: 'Soulevé de terre roumain',
-      sets: 3,
-      targetReps: 10,
-      targetRpe: 8,
-      done: false,
-    },
-    { id: 'j4', name: 'Mollets assis', sets: 4, targetReps: 15, targetRpe: 8, done: false },
-  ],
-  'full body': [
-    { id: 'fb1', name: 'Squat', sets: 3, targetReps: 8, targetRpe: 7, done: false },
-    { id: 'fb2', name: 'Développé couché', sets: 3, targetReps: 8, targetRpe: 7, done: false },
-    { id: 'fb3', name: 'Soulevé de terre', sets: 3, targetReps: 6, targetRpe: 8, done: false },
-    { id: 'fb4', name: 'Tractions', sets: 3, targetReps: 8, targetRpe: 8, done: false },
-  ],
-};
-
-const MUSCLE_TO_EXERCISE_IDS: Record<string, string[]> = {
-  pectoraux: ['bench_press', 'incline_bench', 'dips', 'cable_fly'],
-  épaules: ['shoulder_press', 'lateral_raise', 'front_raise'],
-  triceps: ['triceps_pushdown', 'skull_crusher', 'close_grip'],
-  dos: ['pull_ups', 'barbell_row', 'lat_pulldown', 'seated_row'],
-  biceps: ['barbell_curl', 'hammer_curl', 'preacher_curl'],
-  quadriceps: ['squat', 'leg_press', 'leg_extension', 'hack_squat'],
-  ischio: ['romanian_deadlift', 'leg_curl', 'good_morning'],
-  fessiers: ['hip_thrust', 'bulgarian_split_squat'],
-  mollets: ['standing_calf_raise', 'seated_calf_raise'],
-  'corps entier': ['squat', 'bench_press', 'barbell_row', 'overhead_press'],
-};
-
 export function program() {
+  /** Exercices et modèles, lus une fois ; hors de l'état d'Alpine (son proxy coûte cher). */
+  let sessions: SplitSessions | null = null;
   return {
     activeProgram: null as ActiveProgram | null,
+    /** Programme lu : avant, la liste à choisir s'affichait un instant à sa place. */
+    ready: false,
     completedDayIds: [] as number[],
     todoStatus: {} as Record<string, boolean>,
+    /** Séance du jour : son modèle, sinon celle que l'app composerait. */
+    todayLines: [] as Omit<TodoExercise, 'done'>[],
+    /** Modèle du jour, ou nom de la séance composée. */
+    todayId: '',
+    /** Muscles du jour sans exercice en étirement, ou en contraction. */
+    todayMissing: '',
     generating: false,
-    generatedCount: 0,
+    /** Séances du programme sans modèle, et modèles sans rapport avec leur séance. */
+    missing: 0,
+    mismatched: 0,
     /** Planning de la semaine qui s'adapte (components/week-plan.ts, à la demande). */
     weekPlanReady: false,
-    /** Séance prévue aujourd'hui selon le planning (undefined : pas encore connu). */
-    planTodayName: undefined as string | null | undefined,
+    /** Séance du jour, ou la prochaine, selon le planning (undefined : pas encore connu). */
+    planToday: undefined as PlannedSession | null | undefined,
     /** Séances faites / prévues selon le planning (remplace les jours cochés). */
     planWeek: null as { doneCount: number; total: number } | null,
 
@@ -165,12 +126,22 @@ export function program() {
     get todayFocus(): ProgramDay | null {
       if (!this.activeProgram) return null;
       // La semaine s'adapte : la séance du jour est celle du planning (déplacée ou non).
-      if (this.planTodayName !== undefined) {
-        const name = this.planTodayName;
+      if (this.planToday !== undefined) {
+        const name = this.planToday?.name;
         return this.activeProgram.schedule.find((d) => !d.restDay && d.focus === name) ?? null;
       }
       const day = new Date().getDay();
       return this.activeProgram.schedule.find((d) => d.dayOfWeek === day) ?? null;
+    },
+    /** Jour de repos : la séance montrée est la prochaine, rien à cocher aujourd'hui. */
+    get later(): boolean {
+      return !!this.planToday?.when;
+    },
+    get todayKicker(): string {
+      return this.later ? `Prochaine séance : ${this.planToday!.when}` : "Aujourd'hui";
+    },
+    get startLabel(): string {
+      return this.later ? 'Démarrer cette séance' : 'Démarrer la séance du jour';
     },
 
     get weekDays() {
@@ -189,9 +160,38 @@ export function program() {
     },
 
     get todayExercises(): TodoExercise[] {
-      const focus = this.todayFocus;
-      if (!focus || focus.restDay) return [];
-      return this.getExercisesForFocus(focus.focus);
+      return this.todayLines.map((e) => ({
+        ...e,
+        done: !this.later && (this.todoStatus[e.id] ?? false),
+      }));
+    },
+
+    /** « 6 exercices, 18 séries » */
+    get todayDetail(): string {
+      const sets = this.todayLines.reduce((n, e) => n + e.sets, 0);
+      return `${plural(this.todayLines.length, 'exercice')}, ${plural(sets, 'série')}`;
+    },
+    get todayNote(): string {
+      if (this.todayMissing) return `À compléter : ${this.todayMissing}.`;
+      return new Set(this.todayLines.map((e) => e.tag.text)).size > 1
+        ? 'Pour chaque muscle : un exercice en étirement, un en contraction.'
+        : '';
+    },
+    /** Corps à côté du nom de la séance : ce qu'elle va travailler. */
+    paintFocus(box: HTMLElement): void {
+      const lines = this.todayLines.map((e) => ({ exerciseId: e.id, sets: e.sets }));
+      const exercises = sessions?.exercises;
+      if (!lines.length || !exercises) return;
+      // Fichier absent, ou page quittée pendant son chargement : la séance se lit sans l'image.
+      import('../components/body-figure').then(
+        (m) => m.showSession(box, lines, exercises),
+        () => undefined,
+      );
+    },
+
+    /** Noms des séances du programme. */
+    get sessionNames(): string[] {
+      return (this.activeProgram?.schedule ?? []).flatMap((d) => (d.restDay ? [] : [d.focus]));
     },
 
     get totalTrainingDays(): number {
@@ -220,15 +220,16 @@ export function program() {
     onPlanToday(e: CustomEvent<PlanTodayDetail>): void {
       const d = e.detail;
       if (!d || d.program !== '/program') return;
-      this.planTodayName = d.name;
+      this.planToday = d.session;
       this.planWeek = { doneCount: d.doneCount, total: d.total };
+      this._showSessions();
     },
 
     /** (Re)crée le planning : au chargement, puis après un changement de programme. */
     async _showWeekPlan(): Promise<void> {
       try {
         this.weekPlanReady = false;
-        this.planTodayName = undefined;
+        this.planToday = undefined;
         this.planWeek = null;
         await loadWeekPlan();
         requestAnimationFrame(() => {
@@ -239,105 +240,71 @@ export function program() {
       }
     },
 
-    getExercisesForFocus(focus: string): TodoExercise[] {
-      const focusLower = focus.toLowerCase();
-      for (const [key, exs] of Object.entries(FALLBACK_EXERCISES)) {
-        if (focusLower.includes(key)) {
-          return exs.map((e) => ({ ...e, done: this.todoStatus[e.id] ?? false }));
-        }
+    /** Relit exercices et modèles, puis montre la séance du jour. */
+    async _readSessions(): Promise<void> {
+      try {
+        sessions = await loadSplitSessions((await getDeps()).storage);
+        this._showSessions();
+      } catch (err) {
+        console.warn('[program] séances illisibles :', err);
       }
-      return [];
+    },
+
+    _showSessions(): void {
+      if (!sessions) return;
+      const { exercises, templates, compose } = sessions;
+      const day = this.todayFocus;
+      const session =
+        day && !day.restDay ? (templateFor(day.focus, templates) ?? compose(day.focus)) : null;
+      this.todayId = session?.id ?? '';
+      const lines = session?.exercises ?? [];
+      this.todayMissing = missingTensions(lines, exercises);
+      this.todayLines = lines.flatMap((line) => {
+        const ex = exercises.find((e) => e.id === line.exerciseId);
+        if (!ex) return [];
+        const { id, name } = ex;
+        return [{ id, name, sets: line.sets, goal: lineGoal(line, ex), tag: tensionTag(ex) }];
+      });
+      const wanted = toPrepare(this.sessionNames, templates);
+      this.mismatched = wanted.filter((w) => w.old).length;
+      this.missing = wanted.length - this.mismatched;
     },
 
     async init(): Promise<void> {
       try {
         const deps = await getDeps();
         // Lectures parallèles : 4 round-trips IDB → 1 batch
-        const [stored, completed, todo, genCount, profile] = await Promise.all([
+        const [stored, completed, todo, profile] = await Promise.all([
           deps.storage.get<ActiveProgram>(STORAGE_KEYS.PROGRAM_ACTIVE),
           deps.storage.get<number[]>(STORAGE_KEYS.PROGRAM_COMPLETED_DAYS(this.weekKey())),
           deps.storage.get<Record<string, boolean>>(
             STORAGE_KEYS.PROGRAM_TODO_STATUS(this.todayKey()),
           ),
-          deps.storage.get<number>(STORAGE_KEYS.PROGRAM_GENERATED_COUNT),
           deps.storage.get<{ goal?: string }>(STORAGE_KEYS.USER_PROFILE).catch(() => null),
         ]);
         this.userGoal = profile?.goal ?? null;
         if (stored) this.activeProgram = stored;
         if (completed) this.completedDayIds = completed;
         if (todo) this.todoStatus = todo;
-        if (typeof genCount === 'number') this.generatedCount = genCount;
         const catalog = await deps.storage.get(STORAGE_KEYS.ACTIVE_PROGRAM);
         if (stored || catalog) void this._showWeekPlan();
+        if (stored) await this._readSessions();
       } catch (err) {
         console.error('[program] init failed:', err);
       }
+      this.ready = true;
     },
 
     async generateTemplates(): Promise<void> {
-      if (!this.activeProgram || this.generating) return;
+      if (this.generating) return;
       this.generating = true;
       try {
-        const deps = await getDeps();
-        const exercises =
-          (await deps.storage.get<ExerciseRecord[]>(STORAGE_KEYS.TRAINING_EXERCISES)) ?? [];
-        const existingTemplates =
-          (await deps.storage.get<TrainingTemplate[]>(STORAGE_KEYS.TRAINING_TEMPLATES)) ?? [];
-
-        const allExIds = exercises.map((e) => e.id);
-        const newTemplates: TrainingTemplate[] = [];
-
-        for (const day of this.activeProgram.schedule) {
-          if (day.restDay) continue;
-          if (existingTemplates.some((t) => t.name === day.focus)) continue;
-
-          const exIds = new Set<string>();
-          for (const muscle of day.muscleGroups) {
-            const candidates = MUSCLE_TO_EXERCISE_IDS[muscle.toLowerCase()] ?? [];
-            for (const c of candidates) {
-              if (allExIds.includes(c)) exIds.add(c);
-            }
-            if (exIds.size === 0) {
-              const keyword = muscle.toLowerCase();
-              exercises
-                .filter((e) => e.muscles?.some((m) => m.toLowerCase().includes(keyword)))
-                .slice(0, 4)
-                .forEach((e) => exIds.add(e.id));
-            }
-          }
-
-          if (exIds.size === 0 && exercises.length > 0) {
-            exercises.slice(0, 4).forEach((e) => exIds.add(e.id));
-          }
-
-          const templateExercises = [...exIds].slice(0, 6).map((id, i) => ({
-            exerciseId: id,
-            sets: i === 0 ? 4 : 3,
-            targetReps: [6, 8, 10, 12][i % 4]!,
-            targetRpe: 8,
-          }));
-
-          if (templateExercises.length === 0) continue;
-
-          newTemplates.push({
-            id: crypto.randomUUID(),
-            name: day.focus,
-            createdAt: new Date().toISOString(),
-            exercises: templateExercises,
-          });
-        }
-
-        if (newTemplates.length > 0) {
-          const merged = [...existingTemplates, ...newTemplates];
-          await deps.storage.set(STORAGE_KEYS.TRAINING_TEMPLATES, merged);
-          this.generatedCount = newTemplates.length;
-          await deps.storage.set(STORAGE_KEYS.PROGRAM_GENERATED_COUNT, this.generatedCount);
-          notify('success', plural(newTemplates.length, 'modèle créé', 'modèles créés') + ' ✓');
-        } else {
-          notify('info', 'Les modèles de ce programme existent déjà');
-        }
+        const made = await prepareSplit((await getDeps()).storage, this.sessionNames);
+        await this._readSessions();
+        notify('success', plural(made.length, 'modèle prêt', 'modèles prêts') + ' ✓');
       } catch (err) {
         console.error('[program] generateTemplates failed:', err);
+        notify('error', 'Échec de la création des modèles. Réessaie.');
       } finally {
         this.generating = false;
       }
@@ -379,6 +346,7 @@ export function program() {
         this.activeProgram = prog;
         void this._showWeekPlan();
         notify('success', 'Programme activé ✓');
+        await this._readSessions();
       } catch (err) {
         console.error('[program] selectSplit failed:', err);
         notify('error', 'Échec activation du programme. Réessaie.');
@@ -400,7 +368,7 @@ export function program() {
               STORAGE_KEYS.PROGRAM_COMPLETED_DAYS(this.weekKey()),
               this.completedDayIds,
             );
-            notify('success', 'Séance complète !+50 XP');
+            notify('success', 'Séance du jour faite ✓');
           }
         }
       } catch (err) {
@@ -408,24 +376,13 @@ export function program() {
       }
     },
 
-    startExercise(_ex: TodoExercise): void {
-      navigate('/seances');
-    },
-
-    /** Modèle de la séance du jour (même nom que le focus du jour), ou null. */
-    async _todayTemplate(): Promise<TrainingTemplate | null> {
-      const focus = this.todayFocus;
-      if (!focus || focus.restDay) return null;
-      const deps = await getDeps();
-      const templates =
-        (await deps.storage.get<TrainingTemplate[]>(STORAGE_KEYS.TRAINING_TEMPLATES)) ?? [];
-      const f = focus.focus.toLowerCase();
-      return (
-        templates.find((t) => {
-          const n = t.name.toLowerCase();
-          return n === f || n.includes(f) || f.includes(n);
-        }) ?? null
-      );
+    /** Modèle de la séance du jour, créé s'il manque ; null : repos, ou séance inconnue. */
+    async _todayTemplate(): Promise<WorkoutTemplate | null> {
+      const day = this.todayFocus;
+      if (!day || day.restDay) return null;
+      const { storage } = await getDeps();
+      const found = templateFor(day.focus, await loadTemplates(storage));
+      return found ?? (await prepareSplit(storage, [day.focus]))[0] ?? null;
     },
 
     /** Objectifs (séries, reps, poids, RPE) de la séance du jour : éditeur du modèle. */
@@ -439,30 +396,12 @@ export function program() {
       }
     },
 
-    /**
-     * Démarre la séance du jour en pré-chargeant le modèle correspondant
-     * au focus du jour. Si aucun template n'est encore généré, on redirige
-     * simplement vers la page séances en mode libre.
-     */
-    async startTodaySession(): Promise<void> {
-      const focus = this.todayFocus;
-      if (!focus || focus.restDay) {
-        navigate('/seances');
-        return;
-      }
+    /** Démarre la séance affichée : Séances la reçoit, et crée son modèle s'il manque. */
+    startTodaySession(): void {
       try {
-        const match = await this._todayTemplate();
-        if (match) {
-          // Passe le template ID via sessionStorage — seances.page.ts le récupère dans init().
-          // sessionStorage peut throw en mode privé iOS / quota plein → safe wrap.
-          try {
-            sessionStorage.setItem(STORAGE_KEYS.PROGRAM_AUTO_TEMPLATE, match.id);
-          } catch {
-            /* on perd le hand-off mais l'utilisateur peut choisir manuellement */
-          }
-        }
+        if (this.todayId) sessionStorage.setItem(STORAGE_KEYS.PROGRAM_AUTO_TEMPLATE, this.todayId);
       } catch {
-        /* ignore — sessionStorage peut throw en mode privé */
+        /* sessionStorage indisponible (navigation privée) : la séance se choisit dans Séances */
       }
       navigate('/seances');
     },

@@ -94,6 +94,22 @@ export function storySlice() {
     storyRackClass(this: StoryHost): string {
       return this.story[this.storyIndex]?.end ? 'is-lift' : '';
     },
+    /** Page plus haute que l'écran (petit téléphone, grand texte) : réduite d'un bloc. */
+    fitStory(this: StoryHost, page: HTMLElement): void {
+      const { style } = page;
+      // Mouvement réduit : toute transition dure un instant, et la mesure serait en retard d'un pas.
+      style.transitionProperty = 'none';
+      const fit = (): void => {
+        for (let size = 1; size > 0.5; size -= 0.05) {
+          style.width = `${100 / size}%`;
+          style.transform = `scale(${size})`;
+          // Centrée, elle dépasse autant en haut qu'en bas : `scrollHeight` n'en voit que la moitié.
+          if ((2 * page.scrollHeight - page.clientHeight) * size <= page.clientHeight) break;
+        }
+      };
+      this.$nextTick?.(fit);
+      new ResizeObserver(fit).observe(page); // téléphone tourné
+    },
     /** Disque plus petit quand la page a autre chose à montrer dessous. */
     storyFaceClass(p: StorySlide): string {
       const more = p.rows.length > 0 || p.bars.length > 0 || p.muscles;

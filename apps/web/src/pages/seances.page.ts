@@ -6,6 +6,7 @@ import {
   MUSCLE_CATEGORIES,
   muscleCategory,
   type MuscleCategory,
+  exerciseUses,
   generateWorkout,
   encodeWorkout,
   buildShareUrl,
@@ -34,7 +35,6 @@ import {
   type SessionType,
   targetFromLine,
   type PlateauFacts,
-  type DayDecision,
   type ExerciseDecision,
   type SessionWrap,
   IN_TEMPLATES_LABEL,
@@ -107,7 +107,7 @@ import { measureTimerSlice } from './seances/measure-timer';
 import { pastSessionsSlice, type Undo } from './seances/past-sessions';
 import { progressSlice } from './seances/progress';
 import { targetsSlice } from './seances/targets';
-import { todaySlice } from './seances/today';
+import { initialToday, todaySlice } from './seances/today';
 import { warmupSlice } from './seances/warmup';
 
 import {
@@ -649,9 +649,14 @@ export function seances() {
           // Une séance est déjà en cours : on ne l'écrase pas.
           notify('info', 'Séance en cours reprise.');
         } else if (autoTemplateId) {
-          const t = this.templates.find((x) => x.id === autoTemplateId);
-          if (t && this.startFromTemplate(t.id)) {
-            notify('info', `Séance « ${t.name} » prête`);
+          const id = autoTemplateId;
+          // Jour du programme sans modèle : `id` est le nom de sa séance.
+          if (!this.templates.some((t) => t.id === id)) {
+            const { composeSession } = await import('../lib/split-sessions');
+            this.todayMade = await composeSession(deps.storage, id);
+          }
+          if (this.startFromTemplate(id)) {
+            notify('info', `Séance « ${this.currentSession!.name} » prête`);
             if (dayChoice) this.applyDayChoice(dayChoice);
           }
         }
@@ -708,7 +713,7 @@ export function seances() {
       this.$watch?.('currentSession', sync);
       // Séance abandonnée : la « Séance du jour » n'avait pas encore été lue.
       this.$watch?.('currentSession', () => {
-        if (!this.currentSession && !this.todayRead) void this._loadToday();
+        if (!this.currentSession && !this._todayRun) void this._loadToday();
       });
       this.$watch?.('activeExerciseId', sync);
       // Coach transversal : lu quand une séance commence (puis à chaque séance enregistrée).
@@ -1029,14 +1034,11 @@ export function seances() {
      */
     startAutoWorkout(focus: WorkoutFocus): void {
       if (this._sessionKept()) return;
-      const uses = new Map<string, number>();
-      for (const { entries } of this.sessions)
-        for (const { exerciseId: id } of entries) uses.set(id, (uses.get(id) ?? 0) + 1);
       const generated = generateWorkout({
         goal: this.coachGoal,
         focus,
         exercises: this.exercises,
-        uses,
+        uses: exerciseUses(this.sessions),
       });
       if (generated.exercises.length === 0) {
         notify('warning', 'Aucun exercice adapté trouvé.');
@@ -1140,8 +1142,10 @@ export function seances() {
      * fermeture déplace le focus.
      */
     startFromTemplate(templateId: string, force = false): boolean {
-      const t = this.templates.find((x) => x.id === templateId);
+      const made = this.todayMade?.id === templateId ? { ...this.todayMade, id: newId() } : null;
+      const t = made ?? this.templates.find((x) => x.id === templateId);
       if (!t || this._sessionKept()) return false;
+      if (made) this._keepToday(made);
       this.currentSession = {
         id: newId(),
         name: t.name,
@@ -1412,10 +1416,8 @@ export function seances() {
     // ─── Save ────────────────────────────────────────────────
 
     // « Séance du jour » et résumé de fin de séance (méthodes : ./seances/today.ts)
-    todayId: '',
-    todayDay: null as DayDecision | null,
-    /** Lecture finie (ou en échec) : la place réservée au conseil peut se refermer. */
-    todayRead: false,
+    ...initialToday(),
+    /** Lectures de cette carte depuis l'ouverture de la page. */
     _todayRun: 0,
     wrap: null as SessionWrap | null,
     wrapAll: false,
