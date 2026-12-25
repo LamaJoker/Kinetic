@@ -124,9 +124,9 @@ import { loadActiveSession } from '../lib/training/active-session';
 import { buildTrainingSnapshot, localIsoDate } from '../lib/training/next-session';
 import { notify } from '../lib/notify';
 import { notifyWriteFailed } from '../lib/write-errors';
-import { loadIllustration } from '../lib/exercise-illustrations';
 import { lineChart } from '../lib/line-chart';
 import { plain } from '../lib/plain';
+import type { Shown } from '../components/figure-box';
 
 type View = 'list' | 'routine' | 'drill' | 'all' | 'player' | 'test' | 'history';
 
@@ -412,8 +412,6 @@ export function mobilityPage() {
     sound: true,
     routine: null as MobilityRoutine | null,
     drill: null as MobilityDrill | null,
-    /** Schémas arrivés pendant que la page est ouverte : nom → texte SVG. */
-    svgs: {} as Record<string, string>,
     log: [] as MobilityLogEntry[],
     exerciseNames: {} as Record<string, string>,
     safetyOpen: false,
@@ -1099,6 +1097,11 @@ export function mobilityPage() {
       this.cancelMeasure();
     },
 
+    /** Position à prendre et mouvement mesuré, en 3D (aucun schéma). */
+    testFigure(): Shown | null {
+      return this.test;
+    },
+
     testJoint(): string {
       return this.test ? MOBILITY_JOINT_LABELS[this.test.joint] : '';
     },
@@ -1666,23 +1669,10 @@ export function mobilityPage() {
 
     // ─── Fiche mouvement ─────────────────────────────────────
 
-    /** Texte SVG du schéma (public/exercises), '' tant qu'il n'est pas arrivé ou s'il n'y en a pas. */
-    _svg(name: string | undefined): string {
-      if (!name) return '';
-      const svg = this.svgs[name];
-      if (svg) return svg;
-      // Promesse mémorisée par loadIllustration : un seul téléchargement par fichier.
-      loadIllustration(name).then(
-        (text) => {
-          if (this.svgs[name] !== text) this.svgs = { ...this.svgs, [name]: text };
-        },
-        () => undefined,
-      );
-      return '';
-    },
-
-    drillSvg(): string {
-      return this._svg(this.drill?.illustration);
+    /** Geste montré en 3D, ou en schéma si la 3D est impossible (components/figure-box.ts). */
+    drillFigure(): Shown | null {
+      const d = this.drill;
+      return d && { id: d.id, name: d.name, drawing: d.illustration };
     },
 
     drillAlias(): string {
@@ -1828,20 +1818,28 @@ export function mobilityPage() {
       this._focus('pauseBtn'); // le bouton « Commencer » disparaît : le focus suit
     },
 
-    /** Focus sur un élément x-ref après le rendu (lecteur d'écran, clavier). */
-    _focus(ref: string): void {
+    /** Agit sur un élément x-ref une fois affiché : x-show ne montre qu'à l'image suivante. */
+    _shown(ref: string, act: (el: HTMLElement) => void): void {
       const self = this as unknown as {
         $nextTick?: (cb: () => void) => void;
         $refs?: Record<string, HTMLElement | undefined>;
       };
-      const focus = () => self.$refs?.[ref]?.focus();
-      self.$nextTick?.(() => {
-        focus();
+      self.$nextTick?.(() =>
+        requestAnimationFrame(() => {
+          const el = self.$refs?.[ref];
+          if (el) act(el);
+        }),
+      );
+    },
+
+    /** Focus sur un élément x-ref après le rendu (lecteur d'écran, clavier). */
+    _focus(ref: string): void {
+      this._shown(ref, (el) => {
+        el.focus();
         // Ouverture par « Lancer » : le routeur rend ensuite le focus au conteneur de page
         // (après rendu, en tâche de fond) ; on le reprend s'il est sorti du lecteur.
         setTimeout(() => {
-          const el = self.$refs?.[ref];
-          if (el && !el.parentElement?.contains(document.activeElement)) focus();
+          if (!el.parentElement?.contains(document.activeElement)) el.focus();
         }, 400);
       });
     },
@@ -1863,6 +1861,8 @@ export function mobilityPage() {
       this.elapsedMs = 0;
       this._lastMs = 0;
       hapticLight();
+      // Petit écran : le nom et la figure du mouvement suivant d'abord.
+      this._shown('stepBody', (el) => el.scrollTo(0, 0));
     },
 
     _startTicking(): void {
@@ -1928,8 +1928,20 @@ export function mobilityPage() {
       return this.step()?.name ?? '';
     },
 
-    stepSvg(): string {
-      return this._svg(getMobilityDrill(this.step()?.drillId ?? '')?.illustration);
+    /**
+     * Le mannequin fait l'étape avec toi : en pause avec la routine, l'autre côté au bon moment, et
+     * un étirement chronométré se garde (le contracté-relâché, lui, refait son cycle).
+     */
+    stepFigure(): Shown | null {
+      const s = this.step();
+      const d = this.stepDrill();
+      if (!s || !d || this.finished) return null;
+      return {
+        ...{ id: d.id, name: d.name, drawing: d.illustration },
+        mirror: s.side === 'D',
+        paused: !this.started || this.paused(),
+        held: this.started && this.isTimed() && d.category !== 'pnf',
+      };
     },
 
     /** Schéma figé en pause ; retourné au passage au côté droit. */
@@ -2078,6 +2090,8 @@ export function mobilityPage() {
 
     toggleInfo(): void {
       this.infoOpen = !this.infoOpen;
+      // Ouverte sous le lien, elle dépasse souvent de l'écran : on l'y amène.
+      if (this.infoOpen) this._shown('stepInfo', (el) => el.scrollIntoView({ block: 'nearest' }));
     },
 
     infoExpanded(): string {

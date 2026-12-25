@@ -23,6 +23,8 @@ ROUTES = [
     "/bilan",
     "/nutrition-historique",
     "/mobilite",
+    # Fiche d'un mouvement, montré en 3D (jugé sur la capture).
+    "/mobilite?exo=st-couch",
 ]
 problems = []
 
@@ -96,11 +98,14 @@ def run_once(it):
             if step["route"] == "fin":
                 # Fiche d'exercice en 3D : dessinée par la vue web de l'iPhone.
                 print(f"mannequin 3D : {diag.get('mannequin')}", flush=True)
+                # Une page écartée par l'app (parsePlan) décale la dernière étape.
+                if seen != len(ROUTES) + 2:
+                    problems.append(f"{len(ROUTES) + 2 - seen} page(s) du parcours jamais ouverte(s)")
                 if not str(diag.get("mannequin")).startswith("dessiné"):
                     problems.append(f"mannequin 3D non dessiné : {diag.get('mannequin')}")
                 break
             time.sleep(0.8)
-            name = step["route"].strip("/") or "accueil"
+            name = re.sub(r"[^\w-]+", "-", step["route"]).strip("-") or "accueil"
             shot(f"{it}-{seen:02d}-{name}" if it else f"{seen:02d}-{name}")
             with open(ack_file, "w") as fh:
                 json.dump({"step": seen}, fh)

@@ -28,6 +28,7 @@ import {
   onHeel,
   onLegs,
   pad,
+  plate,
   rails,
   rod,
   seat,
@@ -37,6 +38,7 @@ import {
   tower,
   tube,
   upright,
+  wall,
 } from '../kit.mjs';
 
 const D = Math.PI / 180;
@@ -53,7 +55,10 @@ const rearBar = barbell(CHEST, 22.5, REAR);
  * Squat : pieds à plat, écartés de `x`, bassin à `down` en bas, buste penché de `deg` ; le point
  * `load` du buste (la charge) reste au-dessus du milieu du pied.
  */
-function squat(o, { x = 20, out = 24, down = 45, deg = 41, up = 5, load = REAR, over = 4 } = {}) {
+export function squat(
+  o,
+  { x = 20, out = 24, down = 45, deg = 41, up = 5, load = REAR, over = 4 } = {},
+) {
   const key = (y, d) =>
     chestAt({ ...stand(o), p: [0, y, 0], ...lean(d, d * 0.35), l: feet(x, 0, out) }, load, [
       null,
@@ -144,7 +149,7 @@ const yoke = [1, -1].flatMap((s) => [
 ]);
 
 /** Fente dynamique : le pied avant (ou arrière) quitte le sol, se pose, puis le bassin descend. */
-function lunge(forward, o = { a: sides }) {
+export function lunge(forward, o = { a: sides }) {
   const start = stand({ ...o, l: feet(9, 0, 4) }, 9);
   const mid = forward
     ? { p: [0, 88, 12], ...lean(5, 3), l: feet(9, 26, 2, 14), L: tiptoe(-9, 13, 62, { out: 2 }) }
@@ -210,9 +215,9 @@ const prone = (shanks) => ({
 });
 
 /** Mollets debout : seul l'avant du pied est posé sur la marche, les jambes restent tendues. */
-const calf = (o) =>
+export const calf = (o) =>
   [106, 58].map((t) => onLegs({ ...stand(o), l: tiptoe(11, 12, t, { y: 10, out: 4 }) }, 0.4));
-const step = [pad(PLATE, FLOOR, [0, 5, 16], [26, 5, 10], 1.6)];
+export const step = [pad(PLATE, FLOOR, [0, 5, 16], [26, 5, 10], 1.6)];
 const CALF = { v: 128, s: [9, 12] };
 
 export const LEGS = {
@@ -302,7 +307,7 @@ export const LEGS = {
     k: hold(
       sit({ ...lean(0, 0), a: [2, 9, 20, 8, ...AHEAD] }, { top: 39, back: 0, foot: 43, x: 13 }),
     ),
-    g: [pad(METAL, FLOOR, [0, 88, -17], [44, 88, 2.4], 1.4)],
+    g: [wall(-17)],
     v: 55,
     s: [16, 16],
   },
@@ -403,16 +408,17 @@ export const LEGS = {
     k: [
       stand({ a: [5.5, 21, 17, 20, 32, ...THUMBS_UP], l: feet(12, 0, 8) }, 12),
       {
-        p: [12, 74, -6],
+        p: [26, 80, -5],
         ...lean(16, 6),
-        l: feet(36, 0, 10, 14),
-        L: feet(-24, 0, 6),
+        l: feet(52, 0, 10, 14),
+        L: feet(-12, 0, 6),
       },
+      // La jambe qui reste sur place se tend, le pied à plat.
       {
-        p: [27, 47, -17],
+        p: [62, 52, -19],
         ...lean(34, 12),
-        l: feet(48, 0, 12),
-        L: feet(-24, 0, 6),
+        l: feet(80, 0, 12),
+        L: feet(-12, 0, 6),
       },
     ],
     f: 1,
@@ -467,8 +473,9 @@ export const LEGS = {
     g: [
       pad(PAD, FLOOR, [0, 116, 34], [16, 12, 3], 2.4, 16),
       pad(PAD, FLOOR, [9, 62, 15], [8, 9, 3], 2.4),
+      tube(METAL, FLOOR, [0, 62, 40], [9, 62, 17], 1.7),
       tube(METAL, FLOOR, [0, 0, 40], [0, 126, 40], 3.4),
-      pad(METAL, FLOOR, [0, 2, 20], [22, 2, 34], 1),
+      plate(20, 22, 34),
       ...[1, -1].map((s) => tube(METAL, FLOOR, [s * 20, 112, 31], [s * 20, 112, 44], 1.7)),
       tube(METAL, FLOOR, [-20, 112, 42], [20, 112, 42], 1.7),
       tube(PAD, LFOOT, [-7, 6, -7.6], [7, 6, -7.6], 4.2),
@@ -527,7 +534,7 @@ export const LEGS = {
     g: [
       pad(PAD, PELVIS, [0, 30, -17.4], [17, 34, 3.2], 2.6),
       pad(PAD, PELVIS, [0, -13.5, 2], [17, 3.4, 15], 2.4, 20),
-      pad(METAL, FLOOR, [0, 51, 90], [30, 24, 1.8], 1.4, 8),
+      pad(METAL, FLOOR, [0, 51, 92.2], [30, 24, 1.8], 1.4, 8),
       tube(METAL, FLOOR, [0, 3, 96], [0, 50, 92], 3),
       ...[1, -1].map((s) => tube(METAL, FLOOR, [s * 14, 14, -40], [s * 14, 14, 92], 2.2)),
       ...[-36, 92].flatMap((z) => [
@@ -545,7 +552,7 @@ export const LEGS = {
       ...lean(-2, 4),
       l: onHeel(11, 0, t, { out: 6 }),
     })),
-    g: [pad(METAL, FLOOR, [0, 92, -42], [40, 92, 2.4], 1.4)],
+    g: [wall(-42, { top: 184, wide: 40 })],
     w: [[20], []],
     v: 62,
     s: [8, 10],
@@ -611,7 +618,7 @@ export const LEGS = {
     g: [
       pad(PAD, FLOOR, [0, 112, 36], [16, 16, 3], 2.4, 38),
       tube(METAL, FLOOR, [0, 0, 54], [0, 106, 44], 3.2),
-      pad(METAL, FLOOR, [0, 2, 26], [22, 2, 38], 1),
+      plate(26, 22, 38),
       ...[1, -1].map((s) => tube(METAL, FLOOR, [s * 19, 98, 52], [s * 19, 116, 52], 1.7)),
       tube(METAL, FLOOR, [-19, 100, 52], [19, 100, 52], 1.7),
       pad(METAL, LFOOT, [0, -10.2, 4], [9, 1.6, 13], 1.2),

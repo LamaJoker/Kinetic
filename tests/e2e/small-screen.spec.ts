@@ -78,6 +78,7 @@ for (const mode of ['taille normale', 'réglage « Très grand »', 'texte du t�
       ['/minuteurs', '.k-hero .rounded-2xl > span'],
       ['/mobilite', '.k-seg-item'],
       ['/records', 'p.line-clamp-3'],
+      ['/program', 'p.line-clamp-2'],
       ['/profile?vue=reglages', '.k-seg-item'],
     ] as const) {
       await page.goto(BASE + path);
@@ -92,6 +93,28 @@ for (const mode of ['taille normale', 'réglage « Très grand »', 'texte du t�
     }
   });
 }
+
+test('minuteur AMRAP, 320 et 375 px : « Pause » et « Passer » restent à l’écran', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(`${BASE}/onboarding`);
+  await ready(page);
+  await clickDemoAndWaitForReload(page);
+  await page.goto(`${BASE}/minuteurs`);
+  await ready(page);
+  await page.getByRole('button', { name: /^AMRAP/ }).click();
+  await page.getByRole('button', { name: 'Démarrer', exact: true }).click();
+  const run = page.getByRole('timer', { name: 'Minuteur en cours' });
+  for (const [width, height] of [
+    [375, 667],
+    [320, 568],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const name of ['Arrêter le minuteur', /^Tour fini/, 'Pause', 'Passer'])
+      await expect(run.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  }
+});
 
 /** Chiffre saisi plus large que son champ : « 102,5 » se lirait « 02,5 ». */
 const cutNumber = (page: Page, id: string) =>
@@ -111,19 +134,22 @@ for (const width of [320, 360, 390]) {
     await page.addInitScript(() => {
       (window as Window & { __kineticSkipOnboarding?: boolean }).__kineticSkipOnboarding = true;
     });
-    for (const [path, id] of [
-      ['/plates', '#f-plates-1'],
-      ['/outils', '#f-tools-kg'],
-      ['/outils?tab=pct', '#f-tools-max'],
-    ] as const) {
-      await page.goto(BASE + path);
-      await ready(page);
-      await expect(page.locator(id)).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      expect(await cutNumber(page, id), `${path} : « 102,5 » coupé`).toBe(0);
-    }
+    for (const size of ['xlarge', 'normal'])
+      for (const [path, id] of [
+        ['/plates', '#f-plates-1'],
+        ['/outils', '#f-tools-kg'],
+        ['/outils?tab=pct', '#f-tools-max'],
+      ] as const) {
+        await page.goto(BASE + path);
+        await page.evaluate((v) => localStorage.setItem('kinetic:text-size', v), size);
+        await page.reload();
+        await ready(page);
+        await expect(page.locator(id)).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        expect(await cutNumber(page, id), `${path}, texte ${size} : « 102,5 » coupé`).toBe(0);
+      }
     // Table de pourcentages : tous les disques de chaque ligne, sans « … ».
-    const discs = page.getByText(/^Par côté : /);
+    const discs = page.getByText(/^Par côté\s: /);
     await expect(discs.first()).toBeVisible();
     expect(
       await discs.evaluateAll((l) => l.filter((el) => el.scrollWidth > el.clientWidth + 1).length),
@@ -160,5 +186,95 @@ for (const width of [320, 360, 390]) {
     await expect(page.locator('.k-hero')).toContainText('102,6');
     const [u, r] = [await unit.boundingBox(), await ring.boundingBox()];
     expect(u!.x + u!.width, '« kg » sous l’anneau').toBeLessThanOrEqual(r!.x);
+  });
+}
+
+/** Textes posés l'un sur l'autre, ou qui sortent de leur ligne ou de leur bouton. */
+const collisions = (page: Page) =>
+  page.locator('#app-outlet').evaluate((root) => {
+    type Box = { left: number; right: number; top: number; bottom: number };
+    const cross = (a: Box, b: Box): Box => ({
+      left: Math.max(a.left, b.left),
+      right: Math.min(a.right, b.right),
+      top: Math.max(a.top, b.top),
+      bottom: Math.min(a.bottom, b.bottom),
+    });
+    const texts: { el: Element; label: string; boxes: Box[] }[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement!;
+      const label = walker.currentNode.nodeValue!.trim();
+      if (!label || el.closest('svg, select, .sr-only, [aria-hidden="true"]')) continue;
+      range.selectNodeContents(walker.currentNode);
+      let boxes: Box[] = [...range.getClientRects()];
+      let shown = true;
+      // Partie visible : un cadre qui coupe ou défile cache le reste ; les barres flottent.
+      for (let up: Element | null = el; up && up !== root; up = up.parentElement) {
+        const st = getComputedStyle(up);
+        if (st.position === 'fixed' || st.position === 'sticky' || st.opacity === '0')
+          shown = false;
+        if (/hidden|clip|auto|scroll/.test(st.overflowX + st.overflowY)) {
+          const frame = up.getBoundingClientRect();
+          boxes = boxes.map((b) => cross(b, frame));
+        }
+      }
+      boxes = boxes.filter((b) => b.right - b.left > 1 && b.bottom - b.top > 1);
+      if (shown && boxes.length > 0) texts.push({ el, label: label.slice(0, 30), boxes });
+    }
+    const found = new Set<string>();
+    texts.forEach((a, i) => {
+      const line = a.el.closest('button, a, li, .k-row, .k-card, .k-hero')?.getBoundingClientRect();
+      if (line && a.boxes.some((b) => b.right > line.right + 1 || b.left < line.left - 1))
+        found.add(`« ${a.label} » sort de sa ligne`);
+      for (const b of texts.slice(i + 1))
+        for (const p of a.boxes)
+          for (const q of b.boxes) {
+            const both = cross(p, q);
+            const height = Math.min(p.bottom - p.top, q.bottom - q.top);
+            if (a.el !== b.el && both.right - both.left > 1.5)
+              if (both.bottom - both.top > height * 0.45)
+                found.add(`« ${a.label} » sur « ${b.label} »`);
+          }
+    });
+    return [...found];
+  });
+
+for (const [width, size, label] of [
+  [320, 'normal', 'taille normale'],
+  [360, 'xlarge', '« Très grand »'],
+] as const) {
+  test(`${width} px, ${label} : aucun texte sur un autre, même en modifiant`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`${BASE}/onboarding`);
+    await ready(page);
+    await clickDemoAndWaitForReload(page);
+    await page.evaluate((v) => localStorage.setItem('kinetic:text-size', v), size);
+    for (const [path, edit] of [
+      ['/bodyweight', true],
+      ['/vitalite', true],
+      ['/photos', false],
+      ['/progression', false],
+      ['/nutrition', false],
+      ['/mensurations', false],
+      ['/mobilite', false],
+      ['/achievements', false],
+      ['/profile?vue=donnees', false],
+      ['/program', false],
+    ] as const) {
+      await page.goto(BASE + path);
+      await ready(page);
+      const outlet = page.locator('#app-outlet');
+      await expect(outlet.locator('.k-row:visible, .k-card:visible').first()).toBeVisible();
+      if (edit) {
+        const buttons = outlet.getByRole('button', { name: /^Modifier/ });
+        await buttons.first().click();
+        await expect(buttons.filter({ visible: true }).nth(3)).toBeVisible();
+      }
+      await outlet.evaluate((el) => el.querySelectorAll('details').forEach((d) => (d.open = true)));
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => collisions(page), { message: path }).toEqual([]);
+    }
   });
 }

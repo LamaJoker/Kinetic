@@ -37,6 +37,8 @@ ROUTES = [
     "/bilan",
     "/nutrition-historique",
     "/mobilite",
+    # Fiche d'un mouvement, montré en 3D (jugé sur la capture).
+    "/mobilite?exo=st-couch",
 ]
 BUFFERS = ["-b", "main", "-b", "system", "-b", "crash"]
 problems = []
@@ -257,6 +259,9 @@ def run_once(it):
             if step["route"] == "fin":
                 # Fiche d'exercice en 3D : dessinée par la WebView de cette version d'Android.
                 print(f"mannequin 3D : {diag.get('mannequin')}", flush=True)
+                # Une page écartée par l'app (parsePlan) décale la dernière étape.
+                if seen != len(ROUTES) + 2:
+                    problems.append(f"{len(ROUTES) + 2 - seen} page(s) du parcours jamais ouverte(s)")
                 if not str(diag.get("mannequin")).startswith("dessiné"):
                     problems.append(f"mannequin 3D non dessiné au parcours {it + 1} : "
                                     f"{diag.get('mannequin')}")
@@ -265,7 +270,7 @@ def run_once(it):
                 problems.append(f"parcours abandonné à l'étape {seen} : {step['route']}")
                 break
             time.sleep(0.8)
-            name = step["route"].strip("/") or "accueil"
+            name = re.sub(r"[^\w-]+", "-", step["route"]).strip("-") or "accueil"
             shot(f"{prefix}{seen:02d}-{name}")
             write_app_file("kinetic-autotest-ack.json", {"step": seen})
         if _lost[0] or not app_running():

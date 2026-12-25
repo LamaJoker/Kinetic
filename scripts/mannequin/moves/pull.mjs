@@ -30,6 +30,7 @@ import {
   onBench,
   onLegs,
   pad,
+  plate,
   rails,
   rings,
   rod,
@@ -82,7 +83,7 @@ function pulldown(x, thumb = OVER, { end = x, z = 15, y = 27, pole = [-22, 24] }
 const station = [
   pad(PAD, FLOOR, [0, 42.6, 3], [17, 3.4, 16], 2.6),
   pad(METAL, FLOOR, [0, 20, 5], [3, 20, 3], 1),
-  pad(METAL, FLOOR, [0, 2, 24], [14, 2, 40], 1),
+  plate(24, 14, 40),
   tube(PAD, FLOOR, [-24, 72, 24], [24, 72, 24], 5),
   tube(METAL, FLOOR, [0, 2, 56], [0, 72, 56], 2.6),
   tube(METAL, FLOOR, [0, 72, 56], [0, 72, 24], 2.2),
@@ -99,7 +100,7 @@ const vGrip = (x) => [
 const DOWN = { v: 144, s: [12, 14] };
 
 /** Rowing assis : jambes calées devant, poignée au ventre. */
-function seatedRow(x, thumb = THUMBS_UP, { end = x, z = 17 } = {}) {
+function seatedRow(x, thumb = THUMBS_UP, { end = x, z = 17, out = 16 } = {}) {
   const base = (deg) => ({
     p: [0, 47, 0],
     ...lean(deg, deg * 0.4),
@@ -107,7 +108,7 @@ function seatedRow(x, thumb = THUMBS_UP, { end = x, z = 17 } = {}) {
   });
   return [
     { ...base(16), a: [x, 84, 76, -40, 20, ...thumb] },
-    atChest(base(-6), [end, 5, z], [-64, 16], thumb),
+    atChest(base(-6), [end, 5, z], [-64, out], thumb),
   ];
 }
 const lowBench = [
@@ -287,7 +288,7 @@ export const PULL = {
     ...DOWN,
   },
   cableRow: {
-    k: seatedRow(4),
+    k: seatedRow(4, THUMBS_UP, { z: 20, out: 42 }),
     g: [...lowBench, ...cable([0, 64, 100]), ...vGrip(4).map(uprightGrip)],
     ...ROW,
   },
@@ -321,7 +322,7 @@ export const PULL = {
       pad(PAD, FLOOR, [0, 92, 18.5], [13, 15, 3.2], 2.6, 2),
       tube(METAL, FLOOR, [0, 92, 22], [0, 92, 60], 2.6),
       pad(METAL, FLOOR, [0, 74, 62], [4, 74, 4], 1),
-      pad(METAL, FLOOR, [0, 2, 30], [20, 2, 44], 1),
+      plate(30, 20, 44),
       ...[
         [1, LEFT],
         [-1, RIGHT],
@@ -493,7 +494,7 @@ export const PULL = {
       pad(METAL, FLOOR, [0, 20, 0], [3, 20, 3], 1),
       pad(PAD, FLOOR, [0, 88, 19], [13, 22, 3.2], 2.6, 4),
       pad(METAL, FLOOR, [0, 92, 30], [4, 92, 4], 1),
-      pad(METAL, FLOOR, [0, 2, 12], [20, 2, 32], 1),
+      plate(12, 20, 32),
       ...[
         [1, LEFT],
         [-1, RIGHT],
@@ -508,9 +509,10 @@ export const PULL = {
   },
   rear_cable: {
     k: [
-      { ...stand({ a: [96, -14, 98, -30, ...THUMBS_UP] }), ...lean(4, 0) },
-      { ...stand({ a: [94, 84, 96, 66, ...THUMBS_UP] }), ...lean(0, 0) },
-    ],
+      // Bras croisés devant, le gauche au-dessus.
+      { a: [102, -14, 106, -30, ...THUMBS_UP], A: [90, -14, 88, -30, ...THUMBS_UP], c: [4, 0, 0] },
+      { a: [94, 84, 96, 66, ...THUMBS_UP], A: [94, 84, 96, 66, ...THUMBS_UP] },
+    ].map((k) => stand(k)),
     g: [
       ...[1, -1].flatMap((s) => [
         pad(METAL, FLOOR, [s * 111, 110, 44], [3.4, 110, 3.4], 1),

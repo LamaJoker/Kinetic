@@ -24,6 +24,7 @@ import {
   onLegs,
   pad,
   pelvisPoint,
+  plate,
   rod,
   stand,
   tower,
@@ -36,6 +37,8 @@ const lock = (o, opts = {}) => {
   const [, b, , c, ...thumb] = o.a;
   return up({ ...o, a: [13, b, 13, c, ...thumb] }, { over: -3, ...opts });
 };
+/** Bras croisés sur la poitrine, dans le repère du buste (`f: 1`) : la main gauche au-dessus. */
+const CROSSED = { a: [-8, 19, 16, 40, 20, 180, 0], A: [8, 7, 15, 40, 20, 180, 0] };
 const PULL = { v: 124, s: [8, 7] };
 const LOWER = { v: 116, s: [16, 12] };
 const plates = barbell(HANDS, 22.5);
@@ -68,9 +71,9 @@ const THRUST = { v: 68, s: [9, 12] };
 
 /** Kettlebell : balancier entre les jambes puis devant. */
 const swing = [
-  { ...hinge({ a: [-34, -9, -30, -9, ...OVER] }, 62, { x: 19, out: 16, over: -6, slack: 9 }) },
-  { ...hinge({ a: [30, -10, 34, -10, ...OVER] }, 20, { x: 19, out: 16, over: 4, slack: 3 }) },
-  { ...up({ a: [84, -10, 86, -10, ...OVER] }, { x: 19, out: 16, over: -2 }), ...lean(-3, 2) },
+  { ...hinge({ a: [-34, -13, -30, -16, ...OVER] }, 62, { x: 25, out: 30, over: -6, slack: 9 }) },
+  { ...hinge({ a: [30, -10, 34, -10, ...OVER] }, 20, { x: 25, out: 30, over: 4, slack: 3 }) },
+  { ...up({ a: [84, -10, 86, -10, ...OVER] }, { x: 25, out: 30, over: -2 }), ...lean(-3, 2) },
 ];
 
 export const HINGE = {
@@ -175,8 +178,8 @@ export const HINGE = {
   },
   pull_through: {
     k: [
-      hinge({ a: [-28, -13, -34, -14, ...OVER] }, 72, { x: 23, out: 18, over: -4, slack: 3 }),
-      { ...up({ a: [14, -13, 13, -14, ...OVER] }, { x: 23, out: 18, over: -1 }) },
+      hinge({ a: [-28, -13, -34, -16, ...OVER] }, 72, { x: 25, out: 28, over: -4, slack: 3 }),
+      { ...up({ a: [21, -13, 16, -14, ...OVER] }, { x: 25, out: 28, over: -1 }) },
     ],
     g: [
       ...tower(22, -86),
@@ -216,7 +219,7 @@ export const HINGE = {
         tube(METAL, FLOOR, [s * 48, 0, -66], [s * 48, 34, -66], 2.6),
         tube(PLATE, PELVIS, [s * 46, 9.5, 14], [s * 53, 9.5, 14], 15),
       ]),
-      pad(METAL, FLOOR, [0, 1.6, 48], [34, 1.6, 18], 1),
+      plate(48, 34, 18),
       tube(METAL, FLOOR, [-48, 3, -66], [48, 3, -66], 2.4),
     ],
     ...THRUST,
@@ -241,9 +244,10 @@ export const HINGE = {
       r: [0, d > 100 ? 116 : 92, 0],
       c: [d, 0, 0],
       h: [d - 14, 0],
-      a: [d - 78, 34, d - 148, -52, d + 90, 0],
+      ...CROSSED,
       l: [9, 84, -82, 0, 6, 0, 4],
     })),
+    f: 1,
     g: [
       pad(PAD, FLOOR, [0, 70, -9], [16, 5, 13], 3.4),
       tube(METAL, FLOOR, [0, 0, -30], [0, 66, -9], 3),
@@ -265,13 +269,14 @@ export const HINGE = {
       r: [0, d > 100 ? 78 : 45, 0],
       c: [d, 0, 0],
       h: [d - 12, 0],
-      a: [d - 78, 34, d - 148, -52, d + 90, 0],
+      ...CROSSED,
       l: [10, 20.5, -57, 40, 4, 45, 4],
     })),
+    f: 1,
     g: [
       pad(PAD, FLOOR, [0, 64, 8], [15, 13, 3.6], 3, 45),
       tube(METAL, FLOOR, [0, 6, -52], [0, 62, 6], 3),
-      pad(METAL, FLOOR, [0, 9.5, -52], [18, 1.6, 16], 1.2, -45),
+      pad(METAL, FLOOR, [0, 10.5, -61.3], [18, 1.6, 16], 1.2, 45),
       tube(PAD, FLOOR, [-17, 30, -60], [17, 30, -60], 4.6),
       tube(METAL, FLOOR, [0, 6, -52], [0, 30, -60], 2),
       tube(METAL, FLOOR, [0, 0, 26], [0, 54, 8], 2.6),
@@ -295,9 +300,9 @@ export const HINGE = {
     m: 1,
     g: [
       pad(PAD, FLOOR, [0, 1.6, -8], [24, 1.6, 40], 1.4),
-      tube(PAD, FLOOR, [-22, 17, -40], [22, 17, -40], 5),
-      ...[1, -1].map((s) => tube(METAL, FLOOR, [s * 24, 0, -40], [s * 24, 22, -40], 2.2)),
-      tube(METAL, FLOOR, [-24, 17, -40], [24, 17, -40], 1.6),
+      tube(PAD, FLOOR, [-22, 19.4, -40], [22, 19.4, -40], 5),
+      ...[1, -1].map((s) => tube(METAL, FLOOR, [s * 24, 0, -40], [s * 24, 24, -40], 2.2)),
+      tube(METAL, FLOOR, [-24, 19.4, -40], [24, 19.4, -40], 1.6),
     ],
     s: [18, 14],
     v: 118,
@@ -327,7 +332,7 @@ export const HINGE = {
       ]),
       tube(METAL, FLOOR, [-34, 3, -56], [34, 3, -56], 2.4),
       tube(METAL, FLOOR, [-45, 66, -56], [45, 66, -56], 2),
-      pad(METAL, FLOOR, [0, 1.5, -6], [36, 1.5, 24], 1),
+      plate(-6, 36, 24),
     ],
     v: 152,
     s: [8, 11],

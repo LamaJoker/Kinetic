@@ -1,13 +1,13 @@
 /**
- * Exercice animé en 3D : le mannequin fait le mouvement en boucle, on le tourne du doigt. Chargé à
- * la demande par la fiche d'un exercice (components/exercise-guide.ts), qui garde le schéma quand la
- * 3D est impossible : carte 3D refusée, fichiers absents hors ligne.
+ * Mouvement animé en 3D : le mannequin le fait en boucle, on le tourne du doigt. Chargé à la demande
+ * (components/figure-box.ts), qui garde le schéma quand la 3D est impossible : carte 3D refusée,
+ * fichiers absents hors ligne.
  */
 import { prefersReducedMotion } from '../nav-motion';
 import { readBody, type Body } from './body';
 import bodyUrl from './body.bin?url';
 import type { Piece } from './gear';
-import type { Move } from './move';
+import { progress, unfold, type Entry, type Move } from './move';
 import movesUrl from './moves.json?url';
 import type { Vec } from './pose';
 import { Stage, type Palette, type Scene } from './stage';
@@ -36,8 +36,10 @@ async function file(url: string): Promise<Response> {
 export function loadFigures(): Promise<Library> {
   library ??= Promise.all([
     file(bodyUrl).then((r) => r.arrayBuffer()),
-    file(movesUrl).then((r) => r.json() as Promise<Omit<Library, 'body'>>),
-  ]).then(([body, data]) => ({ body: readBody(body), ...data }));
+    file(movesUrl).then(
+      (r) => r.json() as Promise<{ pieces: Piece[]; moves: Record<string, Entry> }>,
+    ),
+  ]).then(([body, { pieces, moves }]) => ({ body: readBody(body), pieces, moves: unfold(moves) }));
   library.catch(() => (library = null));
   return library;
 }
@@ -66,18 +68,21 @@ export class Figure {
   private yaw = 0;
   private aim = 0;
   private last = 0;
+  /** Pose et vue inchangées depuis l'image précédente : seul le souffle bouge. */
+  private still = false;
   private frames = 0;
   private request = 0;
   private seen = true;
   private gone = new AbortController();
   private watcher: IntersectionObserver;
 
-  /** `fail` : la carte 3D a disparu et ne revient pas. */
+  /** `fail` : la carte 3D a disparu et ne revient pas ; `mirror` : l'autre côté du corps. */
   constructor(
     private canvas: HTMLCanvasElement,
     private library: Library,
     id: string,
     private fail: () => void,
+    private mirror = false,
   ) {
     this.move = library.moves[id]!;
     this.prepare();
@@ -102,7 +107,7 @@ export class Figure {
       'pointermove',
       (e) => {
         if (!canvas.hasPointerCapture(e.pointerId)) return;
-        this.yaw = this.aim = this.yaw - (e.clientX - x) * 0.6;
+        this.yaw = this.aim = this.yaw - (e.clientX - x) * (mirror ? -0.6 : 0.6);
         x = e.clientX;
         this.wake();
       },
@@ -124,6 +129,27 @@ export class Figure {
     this.playing = !this.playing;
     this.wake();
     return this.playing;
+  }
+
+  /**
+   * Routine guidée : en pause avec elle. `held` : une position tenue est prise puis gardée, comme
+   * on doit le faire, au lieu d'y revenir en boucle.
+   */
+  follow(paused: boolean, held: boolean): void {
+    const { track } = this.scene;
+    const [go, back] = track.speed;
+    const stay = this.move.s?.[2];
+    if (stay && held !== (track.speed[2] === Infinity)) {
+      // Depuis la pose et le souffle où il en est : aucun saut.
+      const time = (progress(track, this.time) * go) / 10;
+      this.scene.breath += this.time - time;
+      this.time = time;
+      track.speed = [go, back, held ? Infinity : stay];
+    }
+    const playing = !paused && !prefersReducedMotion();
+    if (playing === this.playing) return;
+    this.playing = playing;
+    this.wake();
   }
 
   /** Quart de tour : même chose que le doigt, au clavier ou d'un appui. */
@@ -149,22 +175,27 @@ export class Figure {
     this.scene = stage.scene(this.move, this.library.pieces);
   }
 
-  /** Demande une image, si la fiche est à l'écran. */
-  private wake(): void {
+  /** Demande une image, si la fiche est à l'écran ; sans attendre, sauf si rien n'a bougé. */
+  private wake(still = false): void {
+    this.still = still;
     if (this.seen && !this.request) this.request = requestAnimationFrame(this.tick);
   }
 
   private tick = (now: number): void => {
     this.request = 0;
-    // Écran à 120 images par seconde : une sur deux suffit, la batterie y gagne.
-    if (now - this.last < 10) return this.wake();
+    // La batterie y gagne : une image sur deux sur un écran à 120 par seconde, et 20 par seconde
+    // quand la pose est tenue (l'essentiel d'une routine d'étirements).
+    if (now - this.last < (this.still ? 45 : 10)) return this.wake(this.still);
     // Retour d'arrière-plan : le mouvement reprend où il en était, sans saut.
     const dt = Math.min(now - this.last, 100) / 1000;
     this.last = now;
-    slowFrames = dt > 0.04 ? slowFrames + 1 : 0;
+    if (!this.still) slowFrames = dt > 0.04 ? slowFrames + 1 : 0;
     if (slowFrames > 20) sharpness = 1;
+    const place = () => progress(this.scene.track, this.time);
+    const before = place();
     if (this.playing) this.time += dt;
     const left = this.aim - this.yaw;
+    const still = !left && place() === before;
     this.yaw =
       Math.abs(left) < 0.1 || prefersReducedMotion()
         ? this.aim
@@ -177,7 +208,7 @@ export class Figure {
       this.fail();
       return;
     }
-    if (this.playing || this.yaw !== this.aim) this.wake();
+    if (this.playing || this.yaw !== this.aim) this.wake(still);
   };
 
   private paint(): void {
@@ -189,6 +220,7 @@ export class Figure {
     const { scene } = this;
     this.stage!.draw(scene, this.time, this.yaw, scene.pitch, px, this.palette);
     const pen = canvas.getContext('2d')!;
+    pen.setTransform(this.mirror ? -1 : 1, 0, 0, 1, this.mirror ? px : 0, 0);
     pen.clearRect(0, 0, px, px);
     pen.drawImage(this.stage!.canvas, 0, 0, px, px, 0, 0, px, px);
   }

@@ -1,9 +1,11 @@
 /**
- * Mannequin 3D des fiches d'exercice : fichiers à jour, un mouvement juste par exercice.
+ * Mannequin 3D : fichiers à jour, un mouvement juste par exercice, geste de mobilité et test
+ * d'amplitude.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MOBILITY_DRILLS, ROM_TESTS } from '@kinetic/core';
 import { SKELETON, movesFile } from '../../scripts/generate-mannequin.mjs';
 import { readBody } from '../../apps/web/src/lib/mannequin/body';
 import {
@@ -18,11 +20,15 @@ import {
   mirror,
   progress,
   toPose,
+  unfold,
+  type Entry,
   type Move,
 } from '../../apps/web/src/lib/mannequin/move';
 import {
   RAD,
   add,
+  bone as frame,
+  cross,
   dot,
   place,
   size,
@@ -34,7 +40,9 @@ import {
 
 const DIR = resolve(__dirname, '../../apps/web/src/lib/mannequin');
 const text = readFileSync(resolve(DIR, 'moves.json'), 'utf8');
-const { pieces, moves } = JSON.parse(text) as { pieces: Piece[]; moves: Record<string, Move> };
+const file = JSON.parse(text) as { pieces: Piece[]; moves: Record<string, Entry> };
+const { pieces } = file;
+const moves = unfold(file.moves);
 const raw = readFileSync(resolve(DIR, 'body.bin'));
 const body = readBody(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
 const S: Skeleton = body.skeleton;
@@ -69,21 +77,21 @@ const REST = {
   legs: [LIMB(8), LIMB(8)] as const,
 };
 
-/** Un point de peau sur cinq, de chaque côté, dans le repère de chacun de ses os. */
-const SKIN = solve(REST, S).map(({ bones }, side) => {
+/** Points de peau de chaque côté, dans le repère de chacun de leurs os. */
+const ALL_SKIN = solve(REST, S).map(({ bones }, side) => {
   const { shape, skin, muscles } = body.half;
   const flip = side ? -1 : 1;
-  return Array.from({ length: Math.floor(shape.length / 30) }, (_, n) => {
-    const [x, y, z, nx, ny, nz] = shape.subarray(n * 30, n * 30 + 6);
+  return Array.from({ length: shape.length / 6 }, (_, n) => {
+    const [x, y, z, nx, ny, nz] = shape.subarray(n * 6, n * 6 + 6);
     return {
-      muscle: muscles[n * 5]!.a,
+      muscle: muscles[n]!.a,
       parts: [0, 1, 2].map((k) => {
-        const bone = skin[n * 40 + k]!;
+        const bone = skin[n * 8 + k]!;
         const [a, b, c, o] = bones[bone]!;
         const own = (v: Vec): Vec => [dot(a, v), dot(b, v), dot(c, v)];
         return {
           bone,
-          share: skin[n * 40 + 4 + k]! / 255,
+          share: skin[n * 8 + 4 + k]! / 255,
           own: own(add([x! * flip, y!, z!], o, -1)),
           turn: own([nx! * flip, ny!, nz!]),
         };
@@ -91,6 +99,8 @@ const SKIN = solve(REST, S).map(({ bones }, side) => {
     };
   });
 });
+/** Un sur cinq : assez pour savoir où passe la peau. */
+const SKIN = ALL_SKIN.map((points) => points.filter((_, n) => n % 5 === 0));
 
 describe('fichiers générés', () => {
   it('moves.json est à jour (node scripts/generate-mannequin.mjs moves)', () => {
@@ -119,9 +129,10 @@ describe('fichiers générés', () => {
   });
 });
 
-describe('un mouvement par exercice du catalogue', () => {
+describe('un mouvement par exercice, geste de mobilité et test d’amplitude', () => {
   it('tous, et aucun de trop', () => {
-    expect(Object.keys(moves).sort()).toEqual([...catalogue].sort());
+    const drills = [...MOBILITY_DRILLS, ...ROM_TESTS].map((d) => d.id);
+    expect(Object.keys(moves).sort()).toEqual([...catalogue, ...drills].sort());
   });
 
   it('muscles à colorer : toujours un principal, tous présents sur le corps', () => {
@@ -137,6 +148,7 @@ describe('un mouvement par exercice du catalogue', () => {
     const LEGS = [14, 15, 16, 17, 18, 19, 20, 21];
     expect(
       faults((id, { k, c, o, w: [main] }) => {
+        if (!catalogue.includes(id)) return undefined;
         const moves = (f: 'a' | 'A') => new Set(k.flatMap((key) => key[f]?.join() ?? [])).size > 1;
         const own = (f: 'A' | 'L') => k.some((key) => key[f]);
         const arm = own('A') && moves('a') !== moves('A') && !main.some((m) => LEGS.includes(m));
@@ -146,6 +158,31 @@ describe('un mouvement par exercice du catalogue', () => {
     ).toEqual([]);
     // Flexion latérale : c'est le côté sans haltère qui remonte le buste.
     expect([moves.sarow!.o, moves.pistol!.o, moves.side_bend!.o]).toEqual([1, 1, 2]);
+  });
+
+  it('geste « par côté » : le gauche en couleur, sauf si les deux travaillent', () => {
+    const both = ['dyn-cossack', 'dyn-90-90', 'act-dead-bug', 'act-marche-laterale'];
+    const side = MOBILITY_DRILLS.filter((d) => d.dose.perSide && !both.includes(d.id));
+    expect(MOBILITY_DRILLS.filter((d) => moves[d.id]!.o).map((d) => d.id)).toEqual(
+      side.map((d) => d.id),
+    );
+    expect(side.every((d) => moves[d.id]!.o === 1)).toBe(true);
+    expect(ROM_TESTS.map((t) => moves[t.id]!.o === 1)).toEqual(ROM_TESTS.map((t) => t.perSide));
+  });
+
+  it('étirement tenu : l’arrivée dure plus longtemps que le reste du mouvement', () => {
+    const still = (id: string) => {
+      const track = buildTrack(moves[id]!);
+      const last = track.keys.length - 1;
+      return Array.from({ length: 400 }, (_, i) => progress(track, i / 40) === last).filter(Boolean)
+        .length;
+    };
+    expect(
+      MOBILITY_DRILLS.filter((d) => d.category === 'statique' && still(d.id) < 80).map((d) => d.id),
+    ).toEqual([]);
+    // Un test d'amplitude aussi : le temps de voir ce qui se mesure.
+    expect(ROM_TESTS.filter((t) => still(t.id) < 80).map((t) => t.id)).toEqual([]);
+    expect(still('sq')).toBeLessThan(60);
   });
 
   it('le muscle principal est tourné vers la vue de départ', () => {
@@ -186,7 +223,7 @@ describe('un mouvement par exercice du catalogue', () => {
     expect(used.size).toBe(pieces.length);
     expect(Math.max(...used)).toBe(pieces.length - 1);
     for (const [shape, material, anchor, ...v] of pieces) {
-      expect(['t', 'b', 'o', 'r']).toContain(shape);
+      expect(['t', 'b', 'o', 'r', 'w']).toContain(shape);
       expect(material).toBeLessThan(4);
       expect(anchor).toBeLessThan(ANCHORS.length);
       expect(v.every(Number.isFinite)).toBe(true);
@@ -196,6 +233,20 @@ describe('un mouvement par exercice du catalogue', () => {
         buildGear((m.g ?? []).map((i) => pieces[i]!)).rods.length > 8 ? id : undefined,
       ),
     ).toEqual([]);
+  });
+
+  it('mur : un seul, en dernier, effacé quand on le regarde de derrière', () => {
+    const walls = (m: Move) => (m.g ?? []).map((i) => pieces[i]![0] === 'w');
+    expect(faults((id, m) => (walls(m).slice(0, -1).includes(true) ? id : undefined))).toEqual([]);
+    const gear = (id: string) => buildGear(moves[id]!.g!.map((i) => pieces[i]!));
+    // Devant lui, dans son dos, et sans mur.
+    expect([gear('st-mollet-tendu').wall, gear('wallsit').wall, gear('bp').wall]).toEqual([
+      [0, 0, 1],
+      [0, 0, -1],
+      null,
+    ]);
+    const { solid, mesh } = gear('mob-genou-mur');
+    expect([solid, mesh.index.length > 0]).toEqual([0, true]);
   });
 
   it('les os gardent leur longueur, à tout instant', () => {
@@ -264,6 +315,142 @@ describe('un mouvement par exercice du catalogue', () => {
     ).toEqual([]);
   });
 
+  it('ni la tête ni les pieds n’entrent dans le matériel posé au sol (2 cm)', () => {
+    /**
+     * Profondeur d'un point dans une pièce, au plus près d'une de ses faces. Une plaque ou un
+     * coussin compte aussi ce qui en ressort, jusqu'à 12 cm, du côté opposé au reste du corps.
+     */
+    const depth = ([shape, , , ...v]: Piece): ((p: Vec, rest: Vec) => number) => {
+      const [a, b] = [v.slice(0, 3), v.slice(3, 6)] as unknown as [Vec, Vec];
+      if (shape === 't') {
+        const axis = add(b, a, -1);
+        return (p) => {
+          const from = add(p, a, -1);
+          const at = dot(from, axis) / dot(axis, axis);
+          return Math.min(v[6]! - size(add(from, axis, -at)), Math.min(at, 1 - at) * size(axis));
+        };
+      }
+      const lean = (v[7] ?? 0) * RAD;
+      const [x, y] = frame(a, [0, -Math.cos(lean), -Math.sin(lean)], [0, 0, 1]);
+      const axes = [x, y, cross(x, y)];
+      const thin = b.findIndex((half) => half < 4);
+      return (p, rest) => {
+        const out = thin < 0 ? 1 : Math.sign(dot(add(rest, a, -1), axes[thin]!)) || 1;
+        return Math.min(
+          ...axes.map((n, i) => {
+            const at = dot(add(p, a, -1), n);
+            return i === thin
+              ? Math.min(b[i]! - out * at, b[i]! + 12 + out * at)
+              : b[i]! - Math.abs(at);
+          }),
+        );
+      };
+    };
+    const [NECK, HEAD, FOOT, TOES] = [3, 4, 14, 15];
+    const skin = SKIN.map((points) =>
+      points.filter(({ parts }) => [NECK, HEAD, FOOT, TOES].includes(parts[0]!.bone)),
+    );
+    expect(
+      faults((id, move) => {
+        const solid = (move.g ?? [])
+          .map((i) => pieces[i]!)
+          .filter(([shape, , on]) => 'tbw'.includes(shape) && !on)
+          .map(depth);
+        if (!solid.length) return undefined;
+        let worst = 0;
+        for (const { sides } of moments(move))
+          skin.forEach((points, i) => {
+            const { bones } = sides[i]!;
+            for (const { parts } of points) {
+              const p = parts.reduce<Vec>(
+                (sum, { bone, share, own }) => add(sum, place(bones[bone]!, own), share),
+                [0, 0, 0],
+              );
+              // Le reste du corps : le thorax pour la tête, le genou pour le pied.
+              const rest = bones[parts[0]!.bone < FOOT ? 2 : 13]![3];
+              for (const f of solid) worst = Math.max(worst, f(p, rest));
+            }
+          });
+        return worst > 2 ? `${id} ${worst.toFixed(1)}` : undefined;
+      }),
+    ).toEqual([]);
+  });
+
+  it('aucun membre ne traverse le corps : son axe reste hors de la peau', () => {
+    const [TRUNK, LEG, ARM] = [
+      [0, 1, 2, 3, 4],
+      [11, 13, 14],
+      [7, 9],
+    ];
+    /** Case de la peau autour d'un os : tranche de 4 cm, douzième de tour. */
+    const slot = (bone: number, [x, y, z]: Vec) => {
+      const turn = Math.atan2(z, bone < 5 ? Math.abs(x) : x) / (2 * Math.PI);
+      return `${bone} ${Math.floor(y / 4)} ${Math.floor((turn + 1) * 12) % 12}`;
+    };
+    /** Distance de l'os à la peau, case par case. */
+    const radius = ALL_SKIN.map((points) => {
+      const far = new Map<string, number>();
+      for (const { parts } of points) {
+        const { bone, own } = parts.reduce((a, b) => (b.share > a.share ? b : a));
+        const at = slot(bone, own);
+        far.set(at, Math.max(far.get(at) ?? 0, Math.hypot(own[0], own[2])));
+      }
+      return far;
+    });
+    const inside = (p: Vec, sides: readonly [Side, Side], bones: readonly number[][]) =>
+      bones.some((list, side) =>
+        list.some((bone) => {
+          const [x, y, z, o] = sides[side]!.bones[bone]!;
+          const d = add(p, o, -1);
+          const own: Vec = [dot(x, d), dot(y, d), dot(z, d)];
+          return Math.hypot(own[0], own[2]) < (radius[side]!.get(slot(bone, own)) ?? 0);
+        }),
+      );
+    /** Points sur l'axe d'un membre, et ce qu'ils ne doivent pas traverser : son côté, l'autre. */
+    const limbs = ({ bones, hand }: Side): [string, Vec[], number[], number[]][] => {
+      const [elbow, hip, knee, ankle] = [9, 11, 13, 14].map((b) => bones[b]![3]) as Vec[];
+      const along = (a: Vec, b: Vec, at: number[]) => at.map((k) => add(a, add(b, a, -1), k));
+      const legs = [...TRUNK, ...LEG];
+      return [
+        ['avant-bras', along(elbow!, hand[3], [0.4, 0.7, 1]), legs, [...legs, ...ARM]],
+        ['main', [place(hand, [0, -S.grip, 0])], legs, [...legs, ...ARM]],
+        ['jambe', along(knee!, ankle!, [0.3, 0.6, 1]), TRUNK, legs],
+        ['cuisse', along(hip!, knee!, [0.7, 1]), TRUNK.slice(1), legs.slice(1)],
+      ];
+    };
+    expect(
+      faults((id, move) => {
+        for (const { sides } of moments(move))
+          for (const side of [0, 1] as const)
+            for (const [name, points, own, other] of limbs(sides[side]))
+              if (points.some((p) => inside(p, sides, side ? [other, own] : [own, other])))
+                return `${id} ${name} ${side ? 'droit' : 'gauche'}`;
+        return undefined;
+      }),
+    ).toEqual([]);
+  });
+
+  it('genoux : jamais croisés ni rentrés de plus de 3 cm entre la hanche et le pied', () => {
+    expect(
+      faults((id, move) => {
+        for (const { sides } of moments(move)) {
+          const [across] = sides[0].bones[0]!;
+          for (const [i, { bones }] of sides.entries()) {
+            const [hip, knee, ankle] = [11, 13, 14].map((b) => bones[b]![3]) as Vec[];
+            const line = add(ankle!, hip!, -1);
+            const thigh = add(knee!, hip!, -1);
+            const aside = add(thigh, line, -dot(thigh, line) / dot(line, line));
+            const inward = dot(aside, across) * (i ? 1 : -1);
+            if (inward > 3) return `${id} rentré de ${inward.toFixed(1)}`;
+          }
+          const [left, right] = sides.map(({ bones }) => bones[13]![3]) as [Vec, Vec];
+          if (dot(add(left, right, -1), across) < 0) return `${id} croisés`;
+        }
+        return undefined;
+      }),
+    ).toEqual([]);
+  });
+
   it('une boucle se referme sans saut, un aller-retour s’arrête aux deux bouts', () => {
     const spots = (move: Move, at: number) => {
       const track = buildTrack(move);
@@ -326,6 +513,18 @@ describe('mouvement : du temps à la pose', () => {
     expect(progress(track, 2.35 + 2)).toBeCloseTo(1);
     expect(progress(track, 6.5)).toBe(0);
     expect(progress(track, 6.7 + 1)).toBeCloseTo(1);
+    // Troisième durée : le maintien à l'arrivée.
+    const held = { ...track, speed: [10, 20, 30] as [number, number, number] };
+    expect([2.1, 3.5, 4.9].map((t) => progress(held, t))).toEqual([2, 2, 2]);
+    expect(progress(held, 5 + 2)).toBeCloseTo(1);
+  });
+
+  it('« comme » un autre mouvement : les mêmes poses, à quelques champs près', () => {
+    const base: Move = { k: [{ p: [0, 90, 0] }], w: [[17], [14]], v: 48 };
+    expect(unfold({ sq: base, lent: { like: 'sq', s: [30, 10] } }).lent).toMatchObject({
+      ...base,
+      s: [30, 10],
+    });
   });
 
   it('boucle en miroir : la seconde moitié est le reflet de la première', () => {

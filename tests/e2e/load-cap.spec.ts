@@ -36,7 +36,7 @@ async function startPushA(page: Page): Promise<void> {
 
 const why = (page: Page) => page.locator('details').filter({ hasText: 'Pourquoi ?' }).first();
 const kgOf = (text: string): number =>
-  Number((/Proposé :\s*([\d,]+) kg/.exec(text)?.[1] ?? '0').replace(',', '.'));
+  Number((/Proposé\s:\s*([\d,]+)\skg/.exec(text)?.[1] ?? '0').replace(',', '.'));
 
 test('charge max : plafond, ±, retrait, gardée après rechargement', async ({ page }) => {
   const errors: string[] = [];
@@ -54,7 +54,7 @@ test('charge max : plafond, ±, retrait, gardée après rechargement', async ({ 
   await panel.getByText('Pourquoi ?').click();
   await expect(panel.getByText('Charge max dispo : aucune')).toBeVisible();
   await panel.getByRole('button', { name: 'Je n’ai pas plus lourd' }).click();
-  const label = panel.getByText(/^Charge max dispo : [\d,]+ kg$/);
+  const label = panel.getByText(/^Charge max dispo\s: [\d,]+\skg$/);
   await expect(label).toBeVisible();
   const cap = Number(
     ((await label.textContent()) ?? '').replace(/\D+([\d,]+).*/, '$1').replace(',', '.'),
@@ -63,7 +63,7 @@ test('charge max : plafond, ±, retrait, gardée après rechargement', async ({ 
   expect(kgOf((await panel.textContent()) ?? '')).toBeLessThanOrEqual(cap);
 
   await panel.getByRole('button', { name: 'Charge max : un pas de moins' }).click();
-  await expect(panel.getByText(/^Charge max dispo : /)).not.toHaveText(
+  await expect(panel.getByText(/^Charge max dispo\s: /)).not.toHaveText(
     `Charge max dispo : ${cap} kg`,
   );
   expect(kgOf((await panel.textContent()) ?? '')).toBeLessThan(cap);

@@ -65,6 +65,8 @@ export interface Scene {
   /** Vue conseillée : angle autour du corps, puis au-dessus de l'horizon. */
   yaw: number;
   pitch: number;
+  /** Décalage du souffle, quand l'instant change sans que la pose bouge (player.ts, follow). */
+  breath: number;
 }
 
 /** 12 nombres d'un repère, par lignes, pour la carte graphique. */
@@ -219,6 +221,7 @@ export class Stage {
       cloud: this.cloud(track, gear),
       yaw: move.v ?? 50,
       pitch: move.u ?? 9,
+      breath: 0,
     };
   }
 
@@ -234,10 +237,20 @@ export class Stage {
       const pose = toPose(keyAt(track, at), track);
       const sides = solve(pose, this.body.skeleton);
       const frames = anchorFrames(sides, gear.rods, pose.turn);
-      out.push(place(sides[0].bones[4]!, [0, 23, 0]), place(sides[0].bones[4]!, [0, 8, 12]));
-      for (const { bones, grip } of sides) {
+      // Bassin, puis tête : dessus, devant, derrière.
+      const [hips, , , , head] = sides[0].bones;
+      out.push(place(hips!, [0, 0, -14]));
+      for (const v of [
+        [0, 23, 0],
+        [0, 8, 12],
+        [0, 14, -11],
+      ] as const)
+        out.push(place(head!, v));
+      for (const { bones, hand } of sides) {
         for (const b of bones.slice(6)) out.push(add(b[3], [0, 5, 0]), add(b[3], [0, -5, 0]));
-        out.push(grip, place(bones[14]!, [0, -8, 19]), place(bones[14]!, [0, -8, -6]));
+        // Bout des doigts : main ouverte ou poing.
+        out.push(place(hand, [0, track.open ? -18 : -12, 0]));
+        out.push(place(bones[14]!, [0, -8, 19]), place(bones[14]!, [0, -8, -6]));
       }
       const { shape, skin } = gear.mesh;
       for (let v = 0; v < shape.length / 6; v += 7) {
@@ -263,13 +276,19 @@ export class Stage {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.index);
   }
 
-  private render(b: Buffers, frames: Frame[], mirror: number, hot = this.none): void {
+  private render(
+    b: Buffers,
+    frames: Frame[],
+    mirror: number,
+    hot = this.none,
+    count = b.count,
+  ): void {
     const gl = this.gl;
     frames.forEach((f, i) => rows(f, this.bones, i * 12));
     gl.uniform4fv(this.at.uB!, this.bones.subarray(0, 240));
     gl.uniform1f(this.at.uX!, mirror);
     this.bind(b, hot);
-    gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
 
   /** Dessine l'instant `t` (secondes), vu sous `yaw` et `pitch`, dans un carré de `px` points. */
@@ -277,7 +296,10 @@ export class Stage {
     const gl = this.gl;
     if (this.canvas.height < px) this.canvas.width = this.canvas.height = px;
     const pose = toPose(keyAt(s.track, progress(s.track, t)), s.track);
+    // Il respire : une position tenue n'est jamais figée.
+    if (!s.track.loop) pose.chestLean += 0.7 * Math.sin((t + s.breath) * 1.7);
     const sides = solve(pose, this.body.skeleton);
+    const { wall, rods, solid } = s.gear;
     const all = () => {
       sides.forEach((side, i) => {
         const skin = side.bones.map((b, j) => relative(b, this.rest[i]!.bones[j]!));
@@ -285,7 +307,10 @@ export class Stage {
         this.render(this.parts.half, skin, i ? -1 : 1, rests ? this.none : s.hot);
         this.render(s.track.open ? this.parts.flat : this.parts.fist, [side.hand], i ? -1 : 1);
       });
-      if (s.buffers) this.render(s.buffers, anchorFrames(sides, s.gear.rods, pose.turn), 1);
+      if (!s.buffers) return;
+      // Vu de derrière, le mur cacherait le mannequin.
+      const count = wall && dot(wall, Z) > 0.08 ? solid : s.buffers.count;
+      this.render(s.buffers, anchorFrames(sides, rods, pose.turn), 1, this.none, count);
     };
 
     // Cadre : le mouvement entier tient dans l'image, quel que soit l'angle.
