@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.9.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.10.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -36,6 +36,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 - Montée en charge expliquée (« Pourquoi ce poids »), calculée sur la dernière séance du même modèle.
 - Records, plateaux détectés, techniques d'intensification (séries dégressives, rest-pause).
 - Évolution de chaque modèle dans le temps, muscles principaux et secondaires.
+- Carte des muscles en 3D, de face et de dos : séries de la semaine ou récupération de chaque zone ; toucher un muscle ouvre son détail.
 - Bilan 16 semaines : vraie stagnation selon ton ancienneté, charges proposées comparées à ce que tu as soulevé, volume par muscle à ajuster — avec un bouton pour ajouter la série ou essayer la variante dans ton modèle.
 - Semaine allégée proposée après 6 semaines d'affilée : 7 jours à −10 % et une série de moins.
 - Téléphone plein pendant une séance : ce qui prend la place et un nettoyage sans risque.
