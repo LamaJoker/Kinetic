@@ -1,6 +1,7 @@
 /** tests/e2e/small-screen.spec.ts — petit téléphone et grand texte : rien ne sort des cartes. */
 import { test, expect, type Page } from '@playwright/test';
 import { clickDemoAndWaitForReload } from './support/demo';
+import { pickExercise } from './support/pick-exercise';
 
 const BASE = 'http://localhost:3000';
 const SCREENS = ['/', '/nutrition', '/mensurations', '/achievements', '/vitalite', '/seances'];
@@ -217,6 +218,8 @@ for (const width of [320, 360, 390]) {
 /** Textes posés l'un sur l'autre, ou qui sortent de leur ligne ou de leur bouton. */
 const collisions = (page: Page) =>
   page.locator('#app-outlet').evaluate((root) => {
+    // Tout ce qui se déplie est lu aussi (replié, son texte garde une place sans être affiché).
+    root.querySelectorAll('details').forEach((d) => (d.open = true));
     type Box = { left: number; right: number; top: number; bottom: number };
     const cross = (a: Box, b: Box): Box => ({
       left: Math.max(a.left, b.left),
@@ -247,9 +250,20 @@ const collisions = (page: Page) =>
       boxes = boxes.filter((b) => b.right - b.left > 1 && b.bottom - b.top > 1);
       if (shown && boxes.length > 0) texts.push({ el, label: label.slice(0, 30), boxes });
     }
+    // Boutons à icône seule (flèches, corbeille…) : jamais posés sur un mot ni l'un sur l'autre.
+    // Un bouton sans icône couvre exprès toute sa carte (photo à modifier).
+    for (const icon of root.querySelectorAll('button[aria-label] > svg')) {
+      const el = icon.parentElement!;
+      const box = el.getBoundingClientRect();
+      if (box.width > 0 && !el.textContent!.trim() && !el.closest('.fixed, .sticky'))
+        texts.push({ el, label: el.getAttribute('aria-label')!, boxes: [box] });
+    }
     const found = new Set<string>();
     texts.forEach((a, i) => {
-      const line = a.el.closest('button, a, li, .k-row, .k-card, .k-hero')?.getBoundingClientRect();
+      const inside = a.el.matches('button') ? a.el.parentElement! : a.el;
+      const line = inside
+        .closest('button, a, li, .k-row, .k-card, .k-hero')
+        ?.getBoundingClientRect();
       if (line && a.boxes.some((b) => b.right > line.right + 1 || b.left < line.left - 1))
         found.add(`« ${a.label} » sort de sa ligne`);
       for (const b of texts.slice(i + 1))
@@ -297,9 +311,115 @@ for (const [width, size, label] of [
         await buttons.first().click();
         await expect(buttons.filter({ visible: true }).nth(3)).toBeVisible();
       }
-      await outlet.evaluate((el) => el.querySelectorAll('details').forEach((d) => (d.open = true)));
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => collisions(page), { message: path }).toEqual([]);
     }
   });
 }
+
+for (const [width, size] of [
+  [320, 'xlarge'],
+  [360, 'normal'],
+] as const) {
+  test(`${width} px, texte ${size} : modèles et séance, noms entiers et boutons à leur place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`${BASE}/onboarding`);
+    await ready(page);
+    await clickDemoAndWaitForReload(page);
+    await page.evaluate((v) => localStorage.setItem('kinetic:text-size', v), size);
+    const tidy = async (where: string) => {
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => collisions(page), { message: where }).toEqual([]);
+      const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
+      expect(await wide(), where).toBeLessThanOrEqual(width);
+    };
+    await page.goto(`${BASE}/seances`);
+    await ready(page);
+    await page.getByRole('button', { name: /^Modèles/ }).click();
+    const edit = page.getByRole('button', { name: 'Modifier ce modèle' }).first();
+    await expect(edit).toBeVisible();
+    await tidy('liste des modèles');
+    await edit.click();
+    await expect(page.locator('.k-stepper').first()).toBeVisible();
+    await tidy('modèle ouvert');
+
+    // Séance : l'image et trois boutons à côté du nom, qui reste entier.
+    await page.goto(`${BASE}/seances`);
+    await ready(page);
+    await page.getByRole('button', { name: /^Séance libre Commencer/ }).click();
+    await pickExercise(page, 'développé épaules smith', 'smith_ohp');
+    const name = page.locator('.k-ex-name').filter({ visible: true });
+    await expect(name).toHaveText('Développé épaules à la Smith machine');
+    expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await tidy('séance');
+
+    // Record passé à la ligne : son « · » disparaît, au lieu de rester seul au bord.
+    await pickExercise(page, 'développé couché', 'bp');
+    const record = page.getByText(/Record\s101/).filter({ visible: true });
+    await expect(record).toBeVisible();
+    const [below, dot] = await record.evaluate((el) => {
+      const side = (e: Element) => e.getBoundingClientRect();
+      const line = el.parentElement!;
+      return [
+        side(el).top - side(line.firstElementChild!).bottom,
+        side(el.firstElementChild!).right - side(line.parentElement!).left,
+      ];
+    });
+    expect(below, 'record sous le nombre de séries').toBeGreaterThan(-1);
+    expect(dot, '« · » hors du cadre').toBeLessThanOrEqual(0.5);
+
+    // iPhone 12 à 14 : l'image ne prend rien au nom ni au record, une ligne chacun.
+    if (size !== 'normal') return;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const header = page.locator('.k-hero h3').filter({ hasText: 'Développé couché' }).locator('..');
+    await expect(header.getByText(/^0 série/)).toBeVisible();
+    expect(await header.evaluate((el) => el.clientHeight), 'en-tête').toBeLessThan(50);
+  });
+}
+
+test('records : l’image ne prend rien au nom, qui se lit en entier à toutes les tailles', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${BASE}/onboarding`);
+  await ready(page);
+  await clickDemoAndWaitForReload(page);
+  await page.goto(`${BASE}/records`);
+  await ready(page);
+  const record = page
+    .locator('a.k-card')
+    .filter({ has: page.locator('.k-thumb') })
+    .first();
+  const name = record.locator('p').first();
+  await expect(name).toHaveText(/\S/);
+
+  // La place du trophée, pas un pixel de plus : sur iPhone, quatre de trop faisaient passer
+  // « Soulevé de terre roumain » à la ligne.
+  const image = record.locator('.k-thumb');
+  expect(await image.evaluate((el: HTMLElement) => el.offsetWidth)).toBeLessThanOrEqual(44);
+
+  // Un mot court ne se coupe jamais (« rou-main »). Les navigateurs de test n'ont pas de
+  // dictionnaire français : on vérifie la règle, le téléphone l'applique.
+  const shortest = await name.evaluate((el) => {
+    const css = getComputedStyle(el);
+    const chars = css.getPropertyValue('hyphenate-limit-chars');
+    return chars || css.getPropertyValue('-webkit-hyphenate-limit-before');
+  });
+  expect(shortest).toMatch(/^(12 6 6|6)$/);
+
+  // « Grand » et « Très grand » : le nom le plus long du catalogue, sans « … ».
+  for (const size of ['large', 'xlarge']) {
+    await page.evaluate((v) => localStorage.setItem('kinetic:text-size', v), size);
+    await page.reload();
+    await ready(page);
+    await expect(name).toHaveText(/\S/);
+    await page.evaluate(() => document.fonts.ready);
+    const hidden = await name.evaluate((el) => {
+      el.textContent = 'Extension triceps au-dessus de la tête, poulie';
+      return el.scrollHeight - el.clientHeight;
+    });
+    expect(hidden, size).toBeLessThanOrEqual(1);
+  }
+});

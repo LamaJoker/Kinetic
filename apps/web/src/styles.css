@@ -863,6 +863,12 @@ button.k-row:active {
     position: absolute;
     inset: -4px;
   }
+  /* Petite image 3D d'un exercice (components/thumb.ts) : bouton qui ouvre la fiche, ou simple image.
+     En px : en grand texte, la place revient aux mots. */
+  .k-thumb {
+    @apply relative flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[14px] text-gray-400;
+    background-color: rgb(var(--k-fill) / 0.14);
+  }
   /* Champ de saisie rempli, sans contour (le contour revient au focus) */
   .k-field {
     @apply h-11 w-full min-w-0 rounded-xl bg-kinetic-ink px-3.5 text-base text-white outline-none transition-shadow placeholder:text-gray-500 focus:ring-2 focus:ring-kinetic-neon;
@@ -902,7 +908,7 @@ button.k-row:active {
   }
   /* Bouton ±, 44 px, regroupé par paires dans un .k-stepper */
   .k-stepper {
-    @apply inline-flex h-11 overflow-hidden rounded-xl bg-kinetic-raised;
+    @apply inline-flex h-11 max-w-full overflow-hidden rounded-xl bg-kinetic-raised;
   }
   .k-stepper > button {
     @apply flex w-12 items-center justify-center text-xl font-medium text-white transition-colors active:bg-white/10;

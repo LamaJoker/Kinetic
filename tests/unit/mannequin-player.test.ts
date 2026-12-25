@@ -1,15 +1,16 @@
 /**
  * Lecteur 3D d'une fiche : une seule carte 3D, rien ne tourne pour rien (pause, hors écran,
- * mouvement réduit), rotation au doigt, reprise quand le téléphone retire la carte 3D. Puis la
- * carte des muscles : une image fixe, de face et de dos, et le muscle touché.
+ * mouvement réduit), rotation au doigt, reprise quand le téléphone retire la carte 3D. Puis les
+ * images fixes : la petite image d'un exercice, et la carte des muscles, de face et de dos, avec
+ * le muscle touché.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MUSCLE_REGIONS, type MuscleRegion } from '@kinetic/core';
+import { MUSCLE_OPTIONS, MUSCLE_REGIONS, regionWeights, type MuscleRegion } from '@kinetic/core';
 import { MUSCLES } from '../../scripts/generate-mannequin.mjs';
 import type { BodyView } from '../../apps/web/src/components/muscle-map-svg';
-import type { Mesh } from '../../apps/web/src/lib/mannequin/body';
+import type { Body, Mesh } from '../../apps/web/src/lib/mannequin/body';
 import type { Figure as FigureType } from '../../apps/web/src/lib/mannequin/player';
 
 const DIR = resolve(__dirname, '../../apps/web/src/lib/mannequin');
@@ -382,6 +383,48 @@ describe('lecteur 3D', () => {
   });
 });
 
+/** Points de la sculpture à l'écran, de −1 à 1 : un sur 7. Mêmes calculs que VERTEX (stage.ts). */
+function* onScreen(
+  mesh: Mesh,
+  bones: ArrayLike<number>,
+  flip: number,
+  view: ArrayLike<number>,
+  keep: (vertex: number) => boolean = () => true,
+) {
+  for (let v = 0; v < mesh.shape.length / 6; v += 7) {
+    if (!keep(v)) continue;
+    const p = [mesh.shape[v * 6]! * flip, mesh.shape[v * 6 + 1]!, mesh.shape[v * 6 + 2]!, 1];
+    const w = [0, 0, 0, 1];
+    for (let i = 0; i < 3; i++)
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 4; c++)
+          w[r]! +=
+            (mesh.skin[v * 8 + 4 + i]! / 255) *
+            bones[mesh.skin[v * 8 + i]! * 12 + r * 4 + c]! *
+            p[c]!;
+    const [x, y, , depth] = [0, 1, 2, 3].map((r) =>
+      w.reduce((sum, k, c) => sum + k * view[c * 4 + r]!, 0),
+    );
+    yield [x! / depth!, y! / depth!] as const;
+  }
+}
+/** Point le plus loin du centre : 1 est le bord. */
+const reach = (...of: Parameters<typeof onScreen>) => {
+  let far = 0;
+  for (const [x, y] of onScreen(...of)) far = Math.max(far, Math.abs(x), Math.abs(y));
+  return far;
+};
+/** Moitiés du corps et mains de la dernière image envoyée à la carte 3D : leur point le plus loin. */
+function farthest(body: Body, open: boolean, sent: (typeof cards)[number]['sent']): number {
+  // Après l'ombre : la vue, puis moitié gauche, sa main, moitié droite, sa main.
+  const from = sent.map(([kind]) => kind).lastIndexOf('vue');
+  const [view, ...parts] = sent.slice(from, from + 5).map(([, v]) => v);
+  const hand = open ? body.flat : body.fist;
+  return Math.max(
+    ...parts.map((bones, n) => reach(n % 2 ? hand : body.half, bones, n < 2 ? 1 : -1, view!)),
+  );
+}
+
 describe('dessin', () => {
   it('un seul côté travaille : l’autre garde la couleur du corps', async () => {
     const { loadFigures } = await import('../../apps/web/src/lib/mannequin/player');
@@ -413,26 +456,6 @@ describe('dessin', () => {
     const { body, moves, pieces } = await loadFigures();
     const stage = new Stage(body);
     const { sent } = cards.at(-1)!;
-    /** Point le plus loin du centre : 1 est le bord. Mêmes calculs que VERTEX (stage.ts). */
-    const reach = (mesh: Mesh, bones: ArrayLike<number>, flip: number, view: ArrayLike<number>) => {
-      let far = 0;
-      for (let v = 0; v < mesh.shape.length / 6; v += 7) {
-        const p = [mesh.shape[v * 6]! * flip, mesh.shape[v * 6 + 1]!, mesh.shape[v * 6 + 2]!, 1];
-        const w = [0, 0, 0, 1];
-        for (let i = 0; i < 3; i++)
-          for (let r = 0; r < 3; r++)
-            for (let c = 0; c < 4; c++)
-              w[r]! +=
-                (mesh.skin[v * 8 + 4 + i]! / 255) *
-                bones[mesh.skin[v * 8 + i]! * 12 + r * 4 + c]! *
-                p[c]!;
-        const [x, y, , depth] = [0, 1, 2, 3].map((r) =>
-          w.reduce((sum, k, c) => sum + k * view[c * 4 + r]!, 0),
-        );
-        far = Math.max(far, Math.abs(x! / depth!), Math.abs(y! / depth!));
-      }
-      return far;
-    };
     const grey = [0.5, 0.5, 0.5] as const;
     const cut: string[] = [];
     for (const [id, move] of Object.entries(moves)) {
@@ -447,13 +470,7 @@ describe('dessin', () => {
             tones: [grey, grey],
             shadow: 0.4,
           });
-          // Après l'ombre : la vue, puis moitié gauche, sa main, moitié droite, sa main.
-          const from = sent.map(([kind]) => kind).lastIndexOf('vue');
-          const [view, ...parts] = sent.slice(from, from + 5).map(([, v]) => v);
-          const hand = scene.track.open ? body.flat : body.fist;
-          parts.forEach((bones, n) => {
-            far = Math.max(far, reach(n % 2 ? hand : body.half, bones, n < 2 ? 1 : -1, view!));
-          });
+          far = Math.max(far, farthest(body, scene.track.open, sent));
         }
       if (far > 1) cut.push(`${id} ${far.toFixed(2)}`);
     }
@@ -476,6 +493,132 @@ describe('dessin', () => {
     expect(bound[0]).not.toBe(shadow);
     expect(bound[1]).toBe(shadow);
   });
+});
+
+describe('petite image d’un exercice', () => {
+  /** Case de 48 px, sur un écran à trois points par pixel. */
+  async function thumb() {
+    const { drawStill } = await import('../../apps/web/src/lib/mannequin/still');
+    const { Stage } = await import('../../apps/web/src/lib/mannequin/stage');
+    const draw = vi.spyOn(Stage.prototype, 'draw').mockImplementation(() => undefined);
+    const canvas = Object.assign(new FakeCanvas(), { clientWidth: 48 });
+    const muscles: Record<string, string[]> = {};
+    const show = (id: string) =>
+      drawStill(canvas as unknown as HTMLCanvasElement, id, async (name) => muscles[name]);
+    return { show, draw, canvas, muscles, Stage };
+  }
+
+  it('un instant du mouvement, sans ombre, dessiné deux fois plus grand que la case', async () => {
+    const { show, draw, canvas } = await thumb();
+    expect(await show('sq')).toBe(true);
+    const [scene, time, yaw, pitch, px, palette] = draw.mock.lastCall!;
+    // Squat : assis en bas (arrivée du geste), vu comme sur la fiche.
+    expect(time).toBeCloseTo(scene.track.speed[0] / 10);
+    expect([yaw, pitch]).toEqual([scene.yaw, scene.pitch]);
+    expect(palette.shadow).toBe(0);
+    expect([px, canvas.width, canvas.height, canvas.copies]).toEqual([288, 144, 144, 1]);
+    await show('bp');
+    expect(cards).toHaveLength(1);
+  });
+
+  it('exercice perso : le corps debout, tourné vers son muscle principal, coupé au bassin', async () => {
+    const { show, draw, muscles, Stage } = await thumb();
+    const scene = vi.spyOn(Stage.prototype, 'scene');
+    Object.assign(muscles, {
+      push: ['chest', 'triceps'],
+      pull: ['back', 'biceps'],
+      legs: ['quads', 'glutes'],
+    });
+    const seen = async (id: string) => {
+      expect(await show(id)).toBe(true);
+      const [{ cloud, yaw }] = draw.mock.lastCall!;
+      const [main, others] = scene.mock.lastCall![0].w.map((g) => g.map((m) => MUSCLES[m]));
+      return {
+        main,
+        others,
+        yaw,
+        y: [Math.min, Math.max].map((f) => f(...cloud.map((c) => c[1]))),
+      };
+    };
+    const push = await seen('push');
+    expect(push).toMatchObject({ main: ['chest'], others: ['triceps'], yaw: 25 });
+    // Hauteurs depuis le bassin : de la taille au sommet de la tête.
+    expect(push.y[0]).toBeGreaterThan(-10);
+    expect(push.y[0]).toBeLessThan(10);
+    expect(push.y[1]).toBeGreaterThan(80);
+    const pull = await seen('pull');
+    expect(pull).toMatchObject({ others: ['biceps'], yaw: 205 });
+    expect(pull.main).toEqual(expect.arrayContaining(['lats']));
+    const legs = await seen('legs');
+    expect(legs).toMatchObject({ yaw: 25 });
+    expect(legs.y[0]).toBeLessThan(-90);
+    expect(legs.y[1]).toBeLessThan(10);
+  });
+
+  it('exercice perso : chaque muscle du formulaire est dans le cadre, et en grand', async () => {
+    const { drawStill } = await import('../../apps/web/src/lib/mannequin/still');
+    const { loadFigures } = await import('../../apps/web/src/lib/mannequin/player');
+    const { ZONES } = await import('../../apps/web/src/lib/mannequin/map');
+    const { body } = await loadFigures();
+    const canvas = Object.assign(new FakeCanvas(), { clientWidth: 48 });
+    const faults: string[] = [];
+    for (const { key } of MUSCLE_OPTIONS) {
+      const main = regionWeights([key]);
+      await drawStill(canvas as unknown as HTMLCanvasElement, 'perso', async () => [key]);
+      const { sent } = cards.at(-1)!;
+      const from = sent.map(([kind]) => kind).lastIndexOf('vue');
+      const [view, left, , right] = sent.slice(from).map(([, v]) => v);
+      // Cardio, corps entier : aucun muscle en particulier, donc tout le corps.
+      const keep = (v: number) => !main.size || main.has(ZONES[body.half.muscles[v]!.a]!);
+      const points = [
+        ...onScreen(body.half, left!, 1, view!, keep),
+        ...onScreen(body.half, right!, -1, view!, keep),
+      ];
+      const far = Math.max(...points.flat().map(Math.abs));
+      // En grand : le reste du corps dépasse du cadre.
+      const all = farthest(body, false, sent);
+      if (!(far <= 1 && (main.size ? all > 1.2 : all > 0.6)))
+        faults.push(`${key} ${far.toFixed(2)} ${all.toFixed(2)}`);
+    }
+    expect(faults).toEqual([]);
+  });
+
+  it('rien à montrer, ou case masquée : l’appelant le sait ; 3D refusée aussi', async () => {
+    const { show, draw, canvas } = await thumb();
+    expect(await show('inconnu')).toBe(false);
+    canvas.clientWidth = 0;
+    expect(await show('sq')).toBe(false);
+    expect(draw).not.toHaveBeenCalled();
+    Object.assign(canvas, { clientWidth: 48 });
+    await show('sq');
+    cards[0]!.lost = true;
+    refused = true;
+    await expect(show('sq')).rejects.toThrow('3D indisponible');
+  });
+
+  it('le corps entier y tient, et il l’occupe : le grand matériel est coupé', async () => {
+    const { loadFigures } = await import('../../apps/web/src/lib/mannequin/player');
+    const { Stage } = await import('../../apps/web/src/lib/mannequin/stage');
+    const { body, moves, pieces } = await loadFigures();
+    const stage = new Stage(body);
+    const { sent } = cards.at(-1)!;
+    const grey = [0.5, 0.5, 0.5] as const;
+    const faults: string[] = [];
+    for (const [id, move] of Object.entries(moves)) {
+      const scene = stage.scene(move, pieces, undefined, true);
+      sent.length = 0;
+      stage.draw(scene, scene.still, scene.yaw, scene.pitch, 288, {
+        colors: [grey, grey, grey, grey],
+        tones: [grey, grey],
+        shadow: 0,
+      });
+      // Une seule vue : pas de passe pour l'ombre.
+      if (sent.filter(([kind]) => kind === 'vue').length !== 1) faults.push(`${id} ombre`);
+      const far = farthest(body, scene.track.open, sent);
+      if (far > 1 || far < 0.6) faults.push(`${id} ${far.toFixed(2)}`);
+    }
+    expect(faults).toEqual([]);
+  }, 60_000);
 });
 
 describe('carte des muscles', () => {
