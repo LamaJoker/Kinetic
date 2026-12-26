@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.12.1-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.13.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -62,7 +62,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 ### 📏 Corps
 
 - Poids et tendance lissée, objectif, photos de progression.
-- Mensurations, avec pour chaque mesure l'endroit exact où placer le ruban.
+- Mensurations, avec pour chaque mesure l'endroit où placer le ruban, montré en 3D sur le corps.
 
 ### 🌙 Récupération et mobilité
 
@@ -104,7 +104,7 @@ la main n'est jamais écrasée.
 
 ## 🎬 Essayer en un instant
 
-Au premier lancement, choisis **Voir la démo** : Kinetic se remplit avec huit semaines
+Au premier lancement, choisis **Voir la démo** en haut : Kinetic se remplit avec huit semaines
 d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface depuis le profil.
 
 ## 🛠️ Sous le capot

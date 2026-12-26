@@ -6,7 +6,7 @@
  * avant toute navigation : sinon un `goto` peut être interrompu par lui
  * (« Navigation … is interrupted by another navigation to / », vu sous WebKit).
  */
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 const BASE = 'http://localhost:3000';
 
@@ -53,15 +53,39 @@ export async function setDemoDate(page: Page): Promise<void> {
  * Horloge de la page installée à `DEMO_NOW` (le temps continue de s'écouler : minuteurs
  * et chronos fonctionnent) ; un parcours peut la régler ensuite (`page.clock`).
  * `ownClock` : le parcours a déjà installé SA propre horloge (ex. 23 h 59 pour minuit),
- * on ne la remplace pas.
+ * on ne la remplace pas. `origin` : autre adresse que le build invité (faux serveur).
  */
 export async function clickDemoAndWaitForReload(
   page: Page,
-  opts: { ownClock?: boolean } = {},
+  opts: { ownClock?: boolean; origin?: string } = {},
 ): Promise<void> {
   if (!opts.ownClock) await page.clock.install({ time: DEMO_NOW });
   await reloadedBy(page, () => page.getByRole('button', { name: 'Voir la démo' }).click());
-  await page.waitForURL(`${BASE}/`, { timeout: 15_000 });
+  await page.waitForURL(`${opts.origin ?? BASE}/`, { timeout: 15_000 });
+}
+
+/**
+ * Démo chargée → elle passe pour de vraies données : sa liste est retirée, puis l'app relancée.
+ * Pour les parcours que la démo n'a pas (rappel de sauvegarde…).
+ */
+export async function demoAsRealData(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done, fail) => {
+        const open = indexedDB.open('kinetic-guest');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('kv', 'readwrite');
+          tx.objectStore('kv').delete('kinetic:demo:manifest');
+          tx.oncomplete = () => {
+            open.result.close();
+            done();
+          };
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+  );
+  await reloadedBy(page, () => page.reload());
 }
 
 /**
@@ -76,13 +100,29 @@ export async function reloadedBy(page: Page, action: () => Promise<unknown>): Pr
     (window as Window & { __kineticBeforeReload?: boolean }).__kineticBeforeReload = true;
   });
   await action();
-  await page.waitForFunction(
-    () =>
-      !(window as Window & { __kineticBeforeReload?: boolean }).__kineticBeforeReload &&
-      document.readyState === 'complete' &&
+  await expect
+    .poll(() => stateAfterReload(page), { timeout: 15_000, intervals: [100] })
+    .toBe(READY);
+}
+
+const READY = 'prête';
+
+/**
+ * Où en est la page rechargée : un échec le dit. Question courte, reposée par l'horloge :
+ * `waitForFunction` attend les images de la page, que WebKit sans carte graphique espace
+ * parfois d'une seconde.
+ */
+async function stateAfterReload(page: Page): Promise<string> {
+  try {
+    return await page.evaluate((ready) => {
+      if ((window as Window & { __kineticBeforeReload?: boolean }).__kineticBeforeReload)
+        return 'pas rechargée';
+      if (document.readyState !== 'complete') return 'en chargement';
       // Routeur démarré (son repère d'historique est posé) : il ne réécrira plus l'URL.
-      typeof (window.history.state as { kIdx?: unknown } | null)?.kIdx === 'number',
-    undefined,
-    { timeout: 15_000 },
-  );
+      const state = window.history.state as { kIdx?: unknown } | null;
+      return typeof state?.kIdx === 'number' ? ready : 'routeur pas démarré';
+    }, READY);
+  } catch {
+    return 'entre deux documents';
+  }
 }

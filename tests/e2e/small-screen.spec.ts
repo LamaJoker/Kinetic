@@ -2,6 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { clickDemoAndWaitForReload } from './support/demo';
 import { pickExercise } from './support/pick-exercise';
+import { missingRoom } from './support/room';
 
 const BASE = 'http://localhost:3000';
 const SCREENS = ['/', '/nutrition', '/mensurations', '/achievements', '/vitalite', '/seances'];
@@ -126,6 +127,93 @@ const cutNumber = (page: Page, id: string) =>
     const room = el.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
     return Math.max(0, Math.round(ctx.measureText('102,5').width - room));
   });
+
+for (const width of [320, 360]) {
+  test(`${width} px, « Très grand » : on lit ce qu’on tape dans chaque formulaire`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`${BASE}/onboarding`);
+    await ready(page);
+    await clickDemoAndWaitForReload(page);
+    await page.evaluate(() => localStorage.setItem('kinetic:text-size', 'xlarge'));
+    const open = async (path: string) => {
+      await page.goto(BASE + path);
+      await ready(page);
+      await page.evaluate(() => document.fonts.ready);
+    };
+    const fits = (selector: string, text: string) =>
+      expect
+        .poll(() => missingRoom(page.locator(selector).filter({ visible: true }), text), {
+          message: selector,
+        })
+        .toBe(0);
+
+    // Le poids s'affichait « 10 » pour 102,5 kg (360 px), et plus du tout en 320 px.
+    await open('/bodyweight');
+    await page.getByRole('button', { name: '+ Pesée ou objectif' }).click();
+    await fits('#f-bodyweight-1', '102,5');
+    await fits('#f-bodyweight-date', '26/12/2026');
+    await fits('#f-bodyweight-2', 'Optionnel');
+
+    await open('/profile');
+    await fits('[name="profilePseudo"]', 'Alexandrine');
+
+    await open('/vitalite');
+    await page.getByRole('button', { name: 'Modifier', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: /^Modifier / })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await fits('#vit-edit-xp', '200');
+    await fits('#vit-edit-prio', 'Moyenne');
+
+    await open('/nutrition');
+    await page
+      .getByRole('button', { name: /^\+ Repas|^Ajouter un (repas|aliment)/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Chercher', exact: true }).first().click();
+    await fits('[name="foodQuery"]', 'Pizza reine');
+    await page.locator('[name="foodQuery"]').fill('Pizza');
+    // Ni nom d'aliment sous sa portion, ni libellé d'onglet coupé en plein mot.
+    const rows = page.getByTestId('food-results').locator('button.k-row').filter({ visible: true });
+    await expect(rows.first()).toBeVisible();
+    expect(
+      await rows.evaluateAll((els) =>
+        els
+          .filter((el) => el.children.length > 1)
+          .filter((el) => {
+            const text = document.createRange();
+            text.selectNodeContents(el.children[0]!);
+            return (
+              text.getBoundingClientRect().right > el.children[1]!.getBoundingClientRect().left
+            );
+          })
+          .map((el) => el.textContent?.trim()),
+      ),
+    ).toEqual([]);
+    const lines = (name: string) =>
+      page
+        .getByRole('button', { name, exact: true })
+        .filter({ visible: true })
+        .first()
+        .evaluate((el) => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          return text.getClientRects().length;
+        });
+    for (const name of ['Déjeuner', 'Chercher']) expect(await lines(name), name).toBe(1);
+
+    await open('/seances');
+    await page
+      .getByRole('button', { name: /Commencer/ })
+      .first()
+      .click();
+    await fits('#f-seances-template', 'Haut du corps');
+  });
+}
 
 for (const width of [320, 360, 390]) {
   test(`${width} px : 1RM d’un programme, chiffre entier à côté du nom du mouvement`, async ({
@@ -252,12 +340,12 @@ const collisions = (page: Page) =>
       boxes = boxes.filter((b) => b.right - b.left > 1 && b.bottom - b.top > 1);
       if (shown && boxes.length > 0) texts.push({ el, label: label.slice(0, 30), boxes });
     }
-    // Boutons à icône seule (flèches, corbeille…) : jamais posés sur un mot ni l'un sur l'autre.
-    // Un bouton sans icône couvre exprès toute sa carte (photo à modifier).
-    for (const icon of root.querySelectorAll('button[aria-label] > svg')) {
-      const el = icon.parentElement!;
+    // Boutons à icône seule (flèches, corbeille…), − et + : jamais posés sur un mot ni l'un sur
+    // l'autre. Un bouton sans icône couvre exprès toute sa carte (photo à modifier).
+    for (const part of root.querySelectorAll('button[aria-label] > svg, .k-step-btn')) {
+      const el = part.closest('button')!;
       const box = el.getBoundingClientRect();
-      if (box.width > 0 && !el.textContent!.trim() && !el.closest('.fixed, .sticky'))
+      if (box.width > 0 && /^[−+]?$/.test(el.textContent!.trim()) && !el.closest('.fixed, .sticky'))
         texts.push({ el, label: el.getAttribute('aria-label')!, boxes: [box] });
     }
     const found = new Set<string>();
@@ -280,6 +368,13 @@ const collisions = (page: Page) =>
     });
     return [...found];
   });
+
+/** Saisie des mensurations : onze noms à côté de leurs boutons, et une figure ouverte. */
+async function openMeasures(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '+ Mesures' }).click();
+  await page.getByRole('button', { name: 'Où placer le ruban : Taille' }).click();
+  await expect(page.getByRole('button', { name: 'Tourner la vue' })).toBeVisible();
+}
 
 for (const [width, size, label] of [
   [320, 'normal', 'taille normale'],
@@ -315,6 +410,7 @@ for (const [width, size, label] of [
       }
       if (path === '/program')
         await expect(outlet.getByRole('list', { name: 'Jours de la semaine' })).toBeVisible();
+      if (path === '/mensurations') await openMeasures(page);
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => collisions(page), { message: path }).toEqual([]);
     }
@@ -325,7 +421,7 @@ for (const [width, size] of [
   [320, 'xlarge'],
   [360, 'normal'],
 ] as const) {
-  test(`${width} px, texte ${size} : modèles et séance, noms entiers et boutons à leur place`, async ({
+  test(`${width} px, texte ${size} : modèles, séance et mensurations, noms entiers et boutons à leur place`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 740 });
@@ -339,6 +435,11 @@ for (const [width, size] of [
       const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
       expect(await wide(), where).toBeLessThanOrEqual(width);
     };
+    await page.goto(`${BASE}/mensurations`);
+    await ready(page);
+    await openMeasures(page);
+    await tidy('saisie des mensurations');
+
     await page.goto(`${BASE}/seances`);
     await ready(page);
     await page.getByRole('button', { name: /^Modèles/ }).click();
