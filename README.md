@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.14.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.15.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -19,9 +19,9 @@ Gratuite, sans publicité, utilisable hors ligne.
 
 ## 👀 Aperçu
 
-|                                                 Accueil                                                 |                                                        Séances                                                        |                                                        Nutrition                                                         |                                                       Coach : lecture croisée                                                       |
-| :-----------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
-| <img src="docs/screenshots/01-accueil.jpg" width="200" alt="Accueil : séance du jour et forme du jour"> | <img src="docs/screenshots/02-seances.jpg" width="200" alt="Séances : 7 derniers jours, reprendre, modèles, générer"> | <img src="docs/screenshots/03-nutrition.jpg" width="200" alt="Nutrition : anneaux calories et macros, ajouter un repas"> | <img src="docs/screenshots/04-lecture-croisee.jpg" width="200" alt="Récupération : forme sur 30 jours et lecture croisée du coach"> |
+|                                                  Accueil                                                   |                                                            Séances                                                             |                                                        Nutrition                                                         |                                                       Coach : lecture croisée                                                       |
+| :--------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/01-accueil.jpg" width="200" alt="Accueil : séance du jour et conseil du coach"> | <img src="docs/screenshots/02-seances.jpg" width="200" alt="Séances : séance du jour, muscles travaillés, reprendre, modèles"> | <img src="docs/screenshots/03-nutrition.jpg" width="200" alt="Nutrition : anneaux calories et macros, ajouter un repas"> | <img src="docs/screenshots/04-lecture-croisee.jpg" width="200" alt="Récupération : forme sur 30 jours et lecture croisée du coach"> |
 
 |                                           Progression                                            |                                         Poids corporel                                         |                                         Fil des amis                                          |                                                           Exercices en 3D                                                           |
 | :----------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------: |
@@ -34,6 +34,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 - Modèles de séances, séance libre ou générée, échauffement ciblé, minuteur de repos, mode salle.
 - Séances créées par paires : pour chaque muscle, un exercice à forte tension en étirement et un à forte tension en contraction. Une étiquette le dit sur chaque exercice, et « À compléter » montre ce qui manque à tes modèles.
 - Programme suivi : la séance du jour est la même sur l'accueil, dans Séances et dans le rappel, et la semaine s'adapte si tu déplaces un jour.
+- Cinq programmes connus, prêts à suivre (Starting Strength, GZCLP, Madcow 5x5, 5/3/1 BBB, nSuns) : la séance du jour arrive avec ses charges, série par série, et elles avancent selon les règles du programme.
 - Les 244 exercices en 3D : un mannequin fait le geste, muscles travaillés en couleur, à tourner du doigt, même hors ligne.
 - Montée en charge expliquée (« Pourquoi ce poids »), calculée sur la dernière séance du même modèle.
 - Records, plateaux détectés, techniques d'intensification (séries dégressives, rest-pause).
@@ -116,8 +117,8 @@ d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface 
 | Données     | Stockage local en premier, synchronisation Supabase en option  |
 | Qualité     | Plus de 6 000 tests automatisés, vérifiés par TypeScript       |
 
-Le fonctionnement détaillé de chaque fonction est décrit dans [`PRODUCT.md`](PRODUCT.md), et
-l'historique des versions dans [`ROADMAP.md`](ROADMAP.md).
+Le fonctionnement détaillé de chaque fonction est décrit dans [`PRODUCT.md`](PRODUCT.md). Ce qui
+vient et l'historique des versions sont dans [`ROADMAP.md`](ROADMAP.md).
 
 ## 📄 Licence
 
