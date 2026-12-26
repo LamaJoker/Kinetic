@@ -1,0 +1,134 @@
+/**
+ * Téléphone lent : chaque page se montre complète. Avant, le temps de lire les données, on voyait
+ * « Aucune séance enregistrée », « Configurer mon profil » ou « 0 % », puis tout changeait.
+ */
+import { test, expect, type Page } from '@playwright/test';
+import { clickDemoAndWaitForReload, DEMO_NOW, setDemoDate } from './support/demo';
+import { follow, record, still, type Recorded } from './support/recorder';
+import { editStored } from './support/stored';
+
+const BASE = 'http://localhost:3000';
+
+/** Démo ouverte, avec de vraies images : on regarde ce qui est peint. */
+async function openDemo(page: Page): Promise<void> {
+  await setDemoDate(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // sans défilement des chiffres
+  await page.goto(`${BASE}/onboarding`);
+  await clickDemoAndWaitForReload(page, { ownClock: true });
+}
+
+/** Ouvre une page depuis l'app, et rend les textes aperçus qui n'y sont plus une fois posée. */
+async function passing(page: Page, path: string): Promise<string[]> {
+  await page.evaluate(() => {
+    const { recorder } = window as unknown as Recorded;
+    recorder.readDelay = 60;
+    // Relevé à partir de la nouvelle page : une dernière image de celle qu'on quitte n'en est pas.
+    window.addEventListener('k-page-swap', () => recorder.seen.clear(), { once: true });
+  });
+  await follow(page, path);
+  await expect(page).toHaveURL(`${BASE}${path}`);
+  return settled(page);
+}
+
+/** Attend que la page soit posée : textes aperçus puis disparus. */
+async function settled(page: Page): Promise<string[]> {
+  await still(page);
+  return page.evaluate(() => {
+    const { recorder } = window as unknown as Recorded;
+    recorder.readDelay = 0;
+    const now = recorder.now();
+    return [...recorder.seen].filter((text) => !now.includes(text));
+  });
+}
+
+test('toutes les pages : rien de faux pendant la lecture des données', async ({ page }) => {
+  test.setTimeout(90_000); // plusieurs pages à la suite, chacune attendue jusqu'à être posée
+  await record(page);
+  await openDemo(page);
+  await page.goto(`${BASE}/program`);
+  await page.getByRole('button', { name: /^Haut \/ Bas/ }).click();
+  await expect(page.getByRole('heading', { name: 'Changer de programme' })).toBeVisible();
+  // Suivi depuis trois semaines : la semaine en cours a déjà des séances faites.
+  await editStored<{ createdAt: string }>(page, 'kinetic:program:active', (split) => {
+    split.createdAt = new Date(DEMO_NOW.getTime() - 20 * 86_400_000).toISOString();
+  });
+
+  const FALSE_TEXTS: [path: string, texts: RegExp][] = [
+    ['/seances', /Aucune séance enregistrée|^0 (séance|modèle)/],
+    ['/nutrition', /Tes objectifs t.attendent|Configurer mon profil|^0 kcal/],
+    ['/mensurations', /Pas encore (mesuré|de courbe)|C.est le moment de te mesurer|^—$/],
+    ['/bodyweight', /Aucune pesée|Enregistre ton poids pour commencer/],
+    ['/photos', /Aucune photo pour l.instant/],
+    ['/mobilite', /Aucune routine ces 7 derniers jours/],
+    ['/program', /séances? cette semaine|^\d+$/],
+    ['/exercices', /Nouveau modèle/],
+    ['/profile', /Choisir mon objectif/],
+    ['/progression', /Il faut au moins 2 séances/],
+    ['/achievements', /^\d+ sur \d+ débloqués/],
+    ['/', /^0 (ml|verre)/],
+  ];
+  const wrong: Record<string, string[]> = {};
+  for (const [path, texts] of FALSE_TEXTS) {
+    const found = (await passing(page, path)).filter((text) => texts.test(text));
+    if (found.length) wrong[path] = found;
+  }
+  expect(wrong).toEqual({});
+});
+
+test('ouverture directe : rien de faux non plus au premier affichage', async ({ page }) => {
+  await openDemo(page);
+  await record(page, 60); // à chaque chargement, dès la première lecture
+  const FALSE_TEXTS: [path: string, texts: RegExp][] = [
+    ['/achievements', /^\d+ sur \d+ débloqués|^\d+ séances terminées/],
+    ['/nutrition', /Tes objectifs t.attendent|Configurer mon profil/],
+    ['/seances', /Aucune séance enregistrée|^0 (séance|modèle)/],
+  ];
+  const wrong: Record<string, string[]> = {};
+  for (const [path, texts] of FALSE_TEXTS) {
+    await page.goto(`${BASE}${path}`);
+    const found = (await settled(page)).filter((text) => texts.test(text));
+    if (found.length) wrong[path] = found;
+  }
+  expect(wrong).toEqual({});
+});
+
+test('vrai nouveau profil : les écrans vides s’affichent toujours', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as Window & { __kineticSkipOnboarding?: boolean }).__kineticSkipOnboarding = true;
+  });
+  await record(page, 60);
+  for (const [path, text] of [
+    ['/seances', 'Aucune séance enregistrée.'],
+    ['/nutrition', 'Configurer mon profil'],
+    ['/bodyweight', 'Aucune pesée'],
+    ['/profile', 'Choisir mon objectif'],
+  ] as const) {
+    await page.goto(`${BASE}${path}`);
+    await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+    await settled(page);
+    const shown = await page.evaluate(() => (window as unknown as Recorded).recorder.now());
+    expect(shown, path).toContain(text);
+  }
+});
+
+test('lecture qui n’aboutit pas : la page se montre quand même', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as Window & { __kineticSkipOnboarding?: boolean }).__kineticSkipOnboarding = true;
+  });
+  await record(page);
+  await page.goto(`${BASE}/`);
+  await expect(page.locator('#app-outlet > [x-data=dashboard]')).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as Recorded).recorder.stuckKey = 'kinetic:bodyweight:goal';
+    const link = document.createElement('a');
+    link.href = '/bodyweight';
+    document.body.append(link);
+    link.click();
+  });
+  const root = page.locator('#app-outlet > [x-data=bodyweight]');
+  await expect(root).toHaveClass(/k-wait/);
+  await expect(page.getByRole('heading', { name: 'Poids corporel' })).toBeVisible();
+  await expect(root).not.toHaveClass(/k-wait/, { timeout: 5000 });
+  const shown = await page.evaluate(() => (window as unknown as Recorded).recorder.now());
+  expect(shown).toContain('Aucune pesée');
+});

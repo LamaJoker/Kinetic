@@ -18,13 +18,19 @@ interface AchievementsStore {
   catalog: Achievement[];
   isUnlocked: (id: string) => boolean;
   progressPercent?: number;
+  unlockedCount?: number;
+  totalCount?: number;
   metrics?: AchievementMetrics | null;
+  /** Premier calcul, lancé s'il ne l'est pas encore. */
+  first?: () => Promise<void>;
 }
 
 interface AchievementsAlpine {
   filter: CategoryFilter;
   categories: Array<{ key: CategoryFilter; label: string }>;
   $store: { achievements: AchievementsStore };
+  /** « 20 sur 39 débloqués », sous le titre. */
+  readonly countLine: string;
   readonly filteredCatalog: Achievement[];
   /** Médailles affichées : les premières, puis toutes à la demande. */
   readonly shownCatalog: Achievement[];
@@ -40,7 +46,7 @@ interface AchievementsAlpine {
   tierDotClass: (id: string, i: number, tier: number) => string;
   /** Section « Défis » (components/challenges.ts, chargée à la demande). */
   challengesReady: boolean;
-  init: () => void;
+  init: () => Promise<void>;
 }
 
 /** Médailles montrées d'abord : 4 à portée, puis les 4 plus belles déjà gagnées. */
@@ -64,6 +70,11 @@ export function achievements(): AchievementsAlpine {
     ],
     $store: { achievements: { catalog: [], isUnlocked: () => false } },
     challengesReady: false,
+
+    get countLine(): string {
+      const { unlockedCount, totalCount } = this.$store.achievements;
+      return `${unlockedCount} sur ${totalCount} débloqués`;
+    },
 
     get filteredCatalog(): Achievement[] {
       const catalog = this.$store.achievements.catalog;
@@ -138,7 +149,7 @@ export function achievements(): AchievementsAlpine {
       return this.$store.achievements.isUnlocked(id) ? 'bg-kinetic-gold' : 'bg-gray-400';
     },
 
-    init(): void {
+    async init(): Promise<void> {
       // L'init du store est faite globalement dans main.ts ; ici, seulement les défis.
       void loadChallengesPanel().then(
         () => {
@@ -146,6 +157,8 @@ export function achievements(): AchievementsAlpine {
         },
         (err: unknown) => console.warn('[succès] défis indisponibles :', err),
       );
+      // App ouverte sur cette page : elle se montre une fois les succès calculés.
+      await this.$store.achievements.first?.();
     },
   };
 }

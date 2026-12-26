@@ -11,6 +11,8 @@
  * jamais d'import statique de la page dans main.ts.
  */
 
+import { ric } from './lib/performance';
+
 /** Fabrique de composant Alpine (même forme que le 2e argument d'Alpine.data). */
 type ComponentFactory = (...args: never[]) => unknown;
 type ComponentMap = Record<string, ComponentFactory>;
@@ -36,16 +38,16 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
     import('./pages/onboarding.page').then((m) => ({ onboarding: m.onboarding })),
   './pages/seances.html': () =>
     Promise.all([import('./pages/seances.page'), helpTip(), exercisePicker()]).then(
-      ([m, h, p]) => ({ seances: m.seances, ...h, ...p }),
+      ([m, h, p]) => ({ seances: withReady(m.seances), ...h, ...p }),
     ),
   './pages/nutrition.html': () =>
-    import('./pages/nutrition.page').then((m) => ({ nutrition: m.nutrition })),
+    import('./pages/nutrition.page').then((m) => ({ nutrition: withReady(m.nutrition) })),
   './pages/nutrition-history.html': () =>
     import('./pages/nutrition-history.page').then((m) => ({
       nutritionHistory: m.nutritionHistory,
     })),
   './pages/program.html': () =>
-    import('./pages/program.page').then((m) => ({ program: m.program })),
+    import('./pages/program.page').then((m) => ({ program: withReady(m.program) })),
   './pages/profile.html': () =>
     Promise.all([
       import('./pages/profile.page'),
@@ -53,9 +55,9 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
       import('./components/goal-card'),
       import('./components/feedback-card'),
     ]).then(([m, n, g, f]) => ({
-      profile: m.profile,
+      profile: withReady(m.profile),
       friendsSharing: m.friendsSharing,
-      goalCard: g.goalCard,
+      goalCard: withReady(g.goalCard),
       feedbackCard: f.feedbackCard,
       appShortcuts: n.appShortcuts,
       appIconPicker: n.appIconPicker,
@@ -64,14 +66,14 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
     import('./pages/auth-callback.page').then((m) => ({ authCallback: m.authCallback })),
   './pages/bodyweight.html': () =>
     Promise.all([import('./pages/bodyweight.page'), bodyFatCard()]).then(([m, b]) => ({
-      bodyweight: m.bodyweight,
+      bodyweight: withReady(m.bodyweight),
       ...b,
     })),
   './pages/progression.html': () =>
     import('./pages/progression.page').then((m) => ({ progression: m.progression })),
   './pages/mensurations.html': () =>
     Promise.all([import('./pages/mensurations.page'), bodyFatCard()]).then(([m, b]) => ({
-      mensurations: m.mensurations,
+      mensurations: withReady(m.mensurations),
       ...b,
     })),
   './pages/records.html': () =>
@@ -81,9 +83,9 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
     })),
   './pages/plates.html': () => import('./pages/plates.page').then((m) => ({ plates: m.plates })),
   './pages/achievements.html': () =>
-    import('./pages/achievements.page').then((m) => ({ achievements: m.achievements })),
+    import('./pages/achievements.page').then((m) => ({ achievements: withReady(m.achievements) })),
   './pages/photos.html': () =>
-    import('./pages/photos.page').then((m) => ({ photosPage: m.photosPage })),
+    import('./pages/photos.page').then((m) => ({ photosPage: withReady(m.photosPage) })),
   './pages/programs.html': () =>
     import('./pages/programs.page').then((m) => ({ programsPage: m.programsPage })),
   './pages/explorer.html': () =>
@@ -103,7 +105,7 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
     })),
   './pages/mobility.html': () =>
     Promise.all([import('./pages/mobility.page'), import('./components/figure-box')]).then(
-      ([m, f]) => ({ mobilityPage: m.mobilityPage, figureBox: f.figureBox }),
+      ([m, f]) => ({ mobilityPage: withReady(m.mobilityPage), figureBox: f.figureBox }),
     ),
   './pages/friends.html': () =>
     import('./pages/friends.page').then((m) => ({ friendsPage: m.friendsPage })),
@@ -115,6 +117,41 @@ export const PAGE_COMPONENTS: Record<string, () => Promise<ComponentMap>> = {
       ...p,
     })),
 };
+
+/** Au-delà, la page se montre avec ce qu'elle a : une lecture bloquée ne la laisse pas vide. */
+const READ_LIMIT_MS = 2000;
+
+/**
+ * Donne `ready` à un composant : faux tant que son `init()` lit les données, puis vrai, même
+ * après un échec. Les gabarits l'attendent pour montrer leur contenu (classe `k-wait`) : sur un
+ * téléphone lent, on lisait un instant « Aucune séance enregistrée » ou « Configurer mon profil »
+ * alors que tout était là. Seulement pour qui l'attend : ailleurs, `ready` peut dire autre chose
+ * (« ce bloc est chargé », healthVitalsHost), et le bloc s'afficherait sans lui.
+ *
+ * Puis `calm` : page montrée et au calme, les listes fermées ou loin en bas peuvent se dessiner.
+ */
+export function withReady(factory: ComponentFactory): ComponentFactory {
+  return (...args) => {
+    const data = factory(...args) as { ready?: boolean; calm?: boolean; init?: () => unknown };
+    const { init } = data;
+    if (init) {
+      data.ready = data.calm = false;
+      data.init = async function () {
+        const show = (): void => {
+          this.ready = true;
+          ric(() => (this.calm = true), { timeout: 300 });
+        };
+        setTimeout(show, READ_LIMIT_MS);
+        try {
+          await init.call(this);
+        } finally {
+          show();
+        }
+      };
+    }
+    return data;
+  };
+}
 
 type Register = (name: string, factory: ComponentFactory) => void;
 

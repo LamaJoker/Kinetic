@@ -136,6 +136,21 @@ describe('store achievements', () => {
     store.destroy();
   });
 
+  it('premier calcul : une seule fois, demandé par la page Succès ou par le démarrage', async () => {
+    const { achievementsStore } = await import('../../apps/web/src/stores/achievements.js');
+    const store = achievementsStore();
+    const reload = vi.spyOn(store, 'reload');
+    await store.init();
+    expect([reload.mock.calls.length, store.metrics]).toEqual([0, null]);
+    const page = store.first();
+    expect(store.first()).toBe(page); // le temps mort arrive pendant le calcul
+    await page;
+    expect(store.metrics?.totalCompletedSessions).toBe(0);
+    await store.first();
+    expect(reload).toHaveBeenCalledTimes(1);
+    store.destroy();
+  });
+
   it('evaluate() ré-évalue après EVENT_SESSION_SAVED', async () => {
     const { achievementsStore } = await import('../../apps/web/src/stores/achievements.js');
     const store = achievementsStore();

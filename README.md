@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.12.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.12.1-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -114,7 +114,7 @@ d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface 
 | Application | Capacitor 8 : une base de code pour l'app Android et l'app iOS |
 | Interface   | Alpine.js, Tailwind CSS, TypeScript                            |
 | Données     | Stockage local en premier, synchronisation Supabase en option  |
-| Qualité     | Plus de 5 900 tests automatisés, vérifiés par TypeScript       |
+| Qualité     | Plus de 6 000 tests automatisés, vérifiés par TypeScript       |
 
 Le fonctionnement détaillé de chaque fonction est décrit dans [`PRODUCT.md`](PRODUCT.md), et
 l'historique des versions dans [`ROADMAP.md`](ROADMAP.md).
