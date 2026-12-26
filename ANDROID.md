@@ -74,7 +74,7 @@ adb install apps/web/android/app/build/outputs/apk/debug/app-debug.apk
    ```
 
 The version shown in the store comes from `apps/web/package.json` (`version`):
-`10.13.0` becomes `versionName 10.13.0` / `versionCode 101300`. Bump it before every
+`10.14.0` becomes `versionName 10.14.0` / `versionCode 101400`. Bump it before every
 upload — Play refuses a `versionCode` it has already seen. Each new version also needs its
 entry at the top of `RELEASE_NOTES` (`packages/core/src/domain/release-notes.domain.ts`):
 the app shows it once after the update, and a test fails without it.
@@ -130,6 +130,15 @@ pnpm android:sync       # copies dist/ into the Android project
 ```
 
 `android:build` does both automatically.
+
+## Patched plugin (`patches/`)
+
+`pnpm install` applies [`patches/@capacitor__browser@8.0.3.patch`](patches/@capacitor__browser@8.0.3.patch):
+`Browser.open` ("Continuer avec Google") registers its listener before starting its own screen.
+The published plugin (8.0.3, and still 9.0.3) does it after: on a busy phone that screen came
+first, found nothing to open and stayed, empty and transparent, over the app. When upgrading
+`@capacitor/browser`, redo the patch with `pnpm patch`, or drop it once the plugin is fixed:
+`tests/unit/android-browser-plugin.test.ts` reads the code Gradle compiles and tells which.
 
 ## App identity
 
