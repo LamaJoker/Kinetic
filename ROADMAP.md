@@ -7,7 +7,7 @@
 
 Mise à jour : **26 décembre 2026**, version **10.15.0**.
 
-[Où en est Kinetic](#où-en-est-kinetic) · [À venir](#à-venir) · [Livré](#livré) · [Archives](#archives--le-plan-de-mai-et-juin-2026)
+[Où en est Kinetic](#où-en-est-kinetic) · [En images](#en-images) · [À venir](#à-venir) · [Livré](#livré) · [Archives](#archives--le-plan-de-mai-et-juin-2026)
 
 ## Où en est Kinetic
 
@@ -19,6 +19,77 @@ Mise à jour : **26 décembre 2026**, version **10.15.0**.
 | 9.87 à 9.99           | **Navigation en ordre**, pages raccourcies, données mieux protégées                                                                  |
 | 9.49 à 9.86           | **Fiabilité** : sauvegardes fusionnées, coach réglé sur de vraies séances, amis, import Strong et Hevy, démarrage plus rapide        |
 | 9.28 à 9.48           | **Santé et mobilité** : Health Connect, Apple Santé, Garmin, routines guidées, coach transversal, nutrition dans la barre du bas     |
+
+## En images
+
+Captures de la démo : toutes les séances et tous les chiffres sont fictifs.
+
+### La 10.15 : suivre un programme
+
+<table>
+  <tr>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.15&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Accueil</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.15&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>En séance</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.15&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Mode salle</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.15&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Programmes</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/roadmap/10.15-accueil.jpg" width="183" alt="Accueil : la séance du jour du programme suivi, Développé militaire"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.15-charges.jpg" width="183" alt="Séance en cours : les charges du programme, série par série"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.15-maximum.jpg" width="183" alt="Mode salle : troisième série, 45 kg, 5 répétitions ou plus"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.15-programmes.jpg" width="183" alt="Programmes : la semaine, les charges de chaque séance, et « Faite » sur la première"></td>
+  </tr>
+  <tr>
+    <td align="center">La séance du jour du programme suivi, prête à lancer</td>
+    <td align="center">Ses charges, série par série</td>
+    <td align="center">La série au maximum : «&nbsp;5&nbsp;ou&nbsp;plus&nbsp;»</td>
+    <td align="center">La semaine entière, et «&nbsp;Faite&nbsp;✓&nbsp;» après la séance</td>
+  </tr>
+</table>
+
+### Les nouveaux visuels
+
+<table>
+  <tr>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.8&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Exercices en 3D</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.9&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Mobilité en 3D</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.10&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Carte des muscles</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.11&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Images des listes</th>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/roadmap/10.8-exercice.jpg"><img src="docs/screenshots/roadmap/10.8-exercice.webp" width="183" alt="Fiche du squat : le mannequin fait le geste, muscles en couleur"></picture></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.9-mobilite.jpg" width="183" alt="Routine guidée : le mannequin montre l’étirement dans l’anneau du décompte"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.10-muscles.jpg" width="183" alt="Progression : muscles travaillés sur le corps en 3D, de face et de dos"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.11-images.jpg" width="183" alt="Choix d’un exercice : une image 3D du geste à chaque ligne"></td>
+  </tr>
+  <tr>
+    <td align="center">Le geste de chaque exercice, muscles en couleur</td>
+    <td align="center">Le mannequin suit la routine, côté compris</td>
+    <td align="center">Volume ou récupération, de face et de dos</td>
+    <td align="center">Chaque exercice reconnu d’un coup d’œil</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.12&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Étirement et contraction</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.13&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Où mesurer</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.14&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Programmes publiés</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;10.4&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br>Bilan de l’année</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/roadmap/10.12-etirement-contraction.jpg" width="183" alt="Mon programme : pour chaque muscle, un exercice en étirement et un en contraction"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.13-mesurer.jpg" width="183" alt="Mensurations : le mètre ruban à la taille du mannequin"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.14-programmes.jpg" width="183" alt="Programmes : cinq programmes, « Conseillé pour ton objectif »"></td>
+    <td align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/roadmap/10.4-annee.jpg"><img src="docs/screenshots/roadmap/10.4-annee.webp" width="183" alt="Bilan de l’année : un athlète soulève la barre chargée de tous les disques"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Pour chaque muscle, un exercice de chaque sorte</td>
+    <td align="center">Le mètre au bon endroit, pour les 11 mesures</td>
+    <td align="center">Cinq programmes, et ceux conseillés pour ton objectif</td>
+    <td align="center">La barre porte toute l’année, puis il la soulève</td>
+  </tr>
+</table>
 
 ## À venir
 
