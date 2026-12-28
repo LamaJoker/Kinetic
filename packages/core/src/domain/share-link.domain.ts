@@ -8,13 +8,14 @@
  * c'était un JSON en base64url (encodeToken), deux à trois fois plus long, lu lui aussi.
  * Pur, Node et navigateur (btoa, atob).
  */
+import { SHARE_PATH } from './share-address.domain.js';
 
 /** Paramètre de l'adresse : une séance (`import`) ou un profil. */
 export type ShareKind = 'import' | 'profile';
 
-/** Lien à envoyer : il ouvre le site, que tout le monde peut lire. */
+/** Lien à envoyer : il ouvre l'app installée sur Android, le site partout ailleurs. */
 export function shareWebLink(site: string, kind: ShareKind, token: string): string {
-  return `${site.replace(/\/+$/, '')}/#${kind}=${token}`;
+  return `${site.replace(/\/+$/, '')}${SHARE_PATH}#${kind}=${token}`;
 }
 
 /** Le même partage, ouvert dans l'app installée (avant la 10.15.1 : la page seule). */

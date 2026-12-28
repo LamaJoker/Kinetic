@@ -13,13 +13,15 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PKG = 'com.lamajoker.kinetic';
 const MAIN = `${PKG}/.MainActivity`;
 const PORT = 9333;
 const SITE = 'https://kinetic-xi-ten.vercel.app';
+const PUBLISHED = 'https://github.com/LamaJoker/Kinetic/releases';
 const HEALTH_READ = ['steps', 'sleep', 'heartRate', 'calories', 'weight', 'bodyFat', 'workouts'];
 const HEALTH_PERMISSIONS = [
   ...[
@@ -80,6 +82,11 @@ function adb(...args) {
   return `${p.stdout ?? ''}${p.stderr ?? ''}`.trim();
 }
 const sh = (command) => adb('shell', command);
+/** Écran du téléphone, joint au rapport. */
+function picture(name) {
+  const p = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 });
+  if (p.stdout?.length) writeFileSync(join(out, `${name}.png`), p.stdout);
+}
 const pid = () => sh(`pidof ${PKG}`).split(/\s+/)[0] ?? '';
 const top = () => topActivity(sh('dumpsys activity activities'));
 
@@ -138,10 +145,26 @@ class Page {
 }
 
 let page;
+let running;
+let out;
 
-/** Ouvre l'app et attend que le pont de Capacitor réponde. */
-async function launch() {
-  sh(`am start -W -n ${MAIN}`);
+/** Lien touché dans un message. */
+const tap = (url) =>
+  `-a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${url}'`;
+
+/**
+ * Ce qu'Android ouvre quand cette adresse est touchée. Avec « DEFAULT », comme un vrai appui : sans
+ * lui, Android 12 et suivants ne tiennent pas compte des accords et répondent « choisir une app ».
+ */
+const opener = (url) =>
+  sh(`cmd package resolve-activity --brief -c android.intent.category.DEFAULT ${tap(url)}`)
+    .split('\n')
+    .at(-1)
+    .trim();
+
+/** Ouvre l'app (ou ce que dit `how`) et attend que le pont de Capacitor réponde. */
+async function launch(how = `-n ${MAIN}`) {
+  sh(`am start -W ${how}`);
   let last = '';
   for (let i = 0; i < 45; i++) {
     await pause(2000);
@@ -155,7 +178,7 @@ async function launch() {
           "document.readyState === 'complete' && !!(window.Capacitor || {}).nativePromise",
         )
       )
-        return id;
+        return (running = id);
       last = 'pont de Capacitor absent';
       page.close();
     } catch (err) {
@@ -225,12 +248,12 @@ async function until(what, expression) {
   throw new Error(`${what} : rien en 20 s ; à l'écran : ${seen}`);
 }
 
-/** Touche le dernier bouton de ce nom. */
+/** Touche le dernier bouton de ce nom, ou de ce texte visible : un autre libellé peut y être caché. */
 const press = (name) =>
   until(
     `bouton « ${name} »`,
-    `((b) => b && (b.click(), true))([...document.querySelectorAll('#app-outlet button')]` +
-      `.filter((b) => [b.ariaLabel, b.textContent.trim()].includes(${JSON.stringify(name)})).at(-1))`,
+    `((b) => b && (b.click(), true))([...document.querySelectorAll('#app-outlet button')].filter((b) =>` +
+      `[b.ariaLabel, b.textContent.trim(), b.innerText.trim()].includes(${JSON.stringify(name)})).at(-1))`,
   );
 
 /* ── Vérifications ──────────────────────────────────────────────────────── */
@@ -376,21 +399,21 @@ async function share() {
 const tooOld = async () =>
   (await page.run("typeof [].at === 'function'")) ? '' : 'WebView trop ancienne, non essayé';
 
+/** Feuille qui montre la séance ou le profil reçus. */
+const SHEET = "document.querySelector('[data-received-share]')";
+
 /** Lien d'un message : il ouvre l'app sur la séance. Ajoutée, puis renvoyée à quelqu'un d'autre. */
 async function sharedSession() {
   const skipped = await tooOld();
   if (skipped) return skipped;
-  sh(
-    `am start -W -a android.intent.action.VIEW -d '${PKG}://open/seances?import=v2.Essai.bp.4.6.8.z'`,
-  );
-  const sheet = "document.querySelector('[data-received-share]')";
-  const text = await until('séance reçue', `${sheet}?.innerText`);
+  sh(`am start -W ${tap(`${PKG}://open/seances?import=v2.Essai.bp.4.6.8.z`)}`);
+  const text = await until('séance reçue', `${SHEET}?.innerText`);
   expect(/Séance reçue\s: 1\sexercice, 4\sséries/.test(text), `séance reçue : ${text}`);
   // Première ouverture : la séance attend que l'on soit entré dans l'app.
   await press('C’est noté');
   await press('Plus tard');
   await press('Ajouter à mes modèles');
-  await until('modèle ajouté', `location.pathname === '/seances' && !${sheet}`);
+  await until('modèle ajouté', `location.pathname === '/seances' && !${SHEET}`);
   await page.run(
     '((real) => { Capacitor.nativePromise = (...a) => { window.__envoi = a[2]; return real(...a); }; })' +
       '(Capacitor.nativePromise.bind(Capacitor))',
@@ -400,8 +423,90 @@ async function sharedSession() {
   const { url } = await page.run('window.__envoi ?? {}');
   expect(seen !== MAIN, `feuille de partage absente : ${url}`);
   // Chez l'autre, seule l'adresse du site ou de l'app s'ouvre ; « localhost », jamais.
-  expect(/^(https:\/\/(?!localhost).+\/#|com\.lamajoker\.kinetic:.+\?)import=v2\./.test(url), url);
+  expect(
+    url.startsWith(`${SITE}/partage#import=v2.`) || url.startsWith(`${PKG}://open/seances?import=`),
+    url,
+  );
   return url;
+}
+
+/**
+ * Lien du site touché dans un message : l'app installée l'ouvre, à la place du navigateur. Android le
+ * lui donne quand le site annonce sa signature (assetlinks.json) ; l'app d'essai en a une autre, l'accord
+ * est donc donné à la main.
+ */
+async function siteLink(api) {
+  const session = `${SITE}/partage#import=v2.Lien.bp.3.6.8.z`;
+  const invitation = `${SITE}/amis?invite=ABCD2345`;
+  const before = opener(session);
+  expect(before !== MAIN, "lien donné à l'app sans l'accord du site");
+  sh(api < 31 ? `pm set-app-link ${PKG} always` : `pm set-app-links --package ${PKG} 2 all`);
+  for (const url of [session, invitation])
+    expect(opener(url) === MAIN, `${url} ouvert par ${opener(url)}`);
+  // Le reste du site reste au navigateur, retour de connexion compris.
+  for (const path of ['/', '/seances', '/auth-callback?from=apk', '/partager'])
+    expect(opener(SITE + path) !== MAIN, `${path} pris par l'app`);
+  const skipped = await tooOld();
+  if (skipped) return `avant l'accord : ${before} ; ${skipped}`;
+
+  sh(`am force-stop ${PKG}`);
+  await launch(tap(session));
+  const text = await until('séance reçue, app fermée', `${SHEET}?.innerText`);
+  expect(/Séance reçue\s: 1\sexercice, 3\sséries/.test(text), `séance reçue : ${text}`);
+  // « Plus tard » ne valait que pour l'ouverture d'avant. Avec un profil, la suite des essais ouvre
+  // l'app directement sur la page demandée ; la visite guidée laisse la séance devant.
+  await press('C’est noté');
+  await press('Créer mon profil');
+  await until('séance reçue, profil créé', `location.pathname === '/' && !!${SHEET}`);
+  await pause(6000); // le temps de l'image 3D, et que « Profil créé » s'efface
+  picture('lien-du-site');
+  await press('Non merci');
+  sh('input keyevent KEYCODE_HOME');
+  await pause(1000);
+  const profile = 'kp2.Paul.14.23.187.Squat.120.5.140.z';
+  sh(`am start -W ${tap(`${SITE}/partage#profile=${profile}`)}`);
+  const about = await until('profil reçu, app ouverte', `${SHEET}?.innerText`);
+  expect(/Profil de Paul/.test(about), `profil reçu : ${about}`);
+  expect(top() === MAIN, `à l'écran : ${top()}`);
+  await press('Fermer');
+  sh(`am start -W ${tap(invitation)}`);
+  await until('page Amis', "location.pathname === '/amis'");
+  return `avant l'accord : ${before}`;
+}
+
+/**
+ * App arrêtée par le téléphone (mémoire), puis rouverte : Android lui redonne l'intention de son
+ * premier lancement. Le lien déjà suivi ne doit pas l'être une deuxième fois (MainActivity).
+ */
+async function reopened() {
+  const link = `${PKG}://open/minuteurs`;
+  const given = async () => (await call('App', 'getLaunchUrl')).url;
+  const stoppedByPhone = async () => {
+    sh('input keyevent KEYCODE_HOME');
+    for (let i = 0; i < 15 && pid(); i++) {
+      await pause(2000);
+      sh(`am kill ${PKG}`);
+    }
+    expect(!pid(), "l'app ne s'est pas arrêtée");
+  };
+  sh(`am force-stop ${PKG}`);
+  await launch(tap(link));
+  expect((await given()) === link, `lien du lancement : ${await given()}`);
+  await stoppedByPhone();
+  await launch(
+    `-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n ${PKG}/.IconCorail`,
+  );
+  expect(!(await given()), `par l'icône, lien rejoué : ${await given()}`);
+  // Un autre lien touché ensuite : lui seul, sans ramener le premier. Il est « du lancement » quand
+  // Android a aussi oublié l'écran (app jugée bloquée : la 3D sans carte graphique, sur l'émulateur).
+  await stoppedByPhone();
+  await launch(tap(`${PKG}://open/outils`));
+  expect((await given()) !== link, 'autre lien touché, premier rejoué');
+  if (!(await tooOld())) await until('autre lien suivi', "location.pathname === '/outils'");
+  // Comme un choix dans les applis récentes.
+  sh(`am force-stop ${PKG}`);
+  await launch(`-f 0x10100000 ${tap(link)}`);
+  expect(!(await given()), `par les applis récentes, lien rejoué : ${await given()}`);
 }
 
 /**
@@ -424,6 +529,26 @@ async function pastedLink() {
   );
   expect(/Séance reçue\s: 1\sexercice, 5\sséries/.test(text), `séance collée : ${text}`);
   await press('Non merci');
+}
+
+/**
+ * App publiée, comme un testeur l'installe : Android lit la déclaration du site et lui donne les
+ * liens. Un constat, pas un échec : cela dépend des services de Google dans l'émulateur et du réseau.
+ */
+async function published() {
+  const version = (await fetch(`${PUBLISHED}/latest`)).url.split('/').at(-1);
+  const name = `kinetic-${version}.apk`;
+  const file = await fetch(`${PUBLISHED}/download/${version}/${name}`);
+  if (!file.ok) return `${name} : réponse ${file.status}`;
+  const apk = join(tmpdir(), name);
+  writeFileSync(apk, Buffer.from(await file.arrayBuffer()));
+  adb('uninstall', PKG);
+  const installed = adb('install', apk);
+  if (!/Success/.test(installed)) return `${name} : ${installed.slice(0, 200)}`;
+  const link = `${SITE}/partage#import=v2.Lien.bp.3.6.8.z`;
+  for (let i = 0; i < 30 && opener(link) !== MAIN; i++) await pause(3000);
+  const state = sh(`pm get-app-links ${PKG}`).replace(/\s+/g, ' ').slice(0, 300);
+  return `${name} : lien reçu ouvert par ${opener(link)} (${state})`;
 }
 
 async function browser() {
@@ -482,7 +607,8 @@ async function icon() {
   }
 }
 
-async function main(apk, out) {
+async function main(apk, folder) {
+  out = folder;
   const problems = [];
   const api = Number(sh('getprop ro.build.version.sdk'));
   adb('uninstall', PKG);
@@ -490,7 +616,7 @@ async function main(apk, out) {
   const installed = adb('install', apk);
   if (!/Success/.test(installed)) throw new Error(`installation : ${installed.slice(0, 200)}`);
   for (const p of ['POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant ${PKG} android.permission.${p}`);
-  let running = await launch();
+  await launch();
 
   const checks = {
     fichiers: files,
@@ -502,6 +628,8 @@ async function main(apk, out) {
     partage: share,
     'séance partagée': sharedSession,
     'lien collé': pastedLink,
+    'lien du site': () => siteLink(api),
+    'app rouverte': reopened,
     navigateur: browser,
     photos,
     'appels web du téléphone': http,
@@ -516,7 +644,7 @@ async function main(apk, out) {
       console.log(`✗ ${name} : ${err.message}`);
       problems.push(`fonction du téléphone « ${name} » : ${err.message.slice(0, 400)}`);
       sh(`am force-stop ${PKG}`);
-      running = await launch();
+      await launch();
     }
   }
   page.close();
@@ -528,15 +656,16 @@ async function main(apk, out) {
   const missing = missingCode(log);
   for (const line of missing) problems.push(`code ou ressource absents de l'app : ${line}`);
   console.log(`journal relu : ${missing.length} trace(s) de code absent`);
+  console.log(`app publiée : ${await published().catch((err) => err.message)}`);
   return problems;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [apk, out] = process.argv.slice(2);
-  const problems = await main(apk, out).catch((err) => [
+  const [apk, folder] = process.argv.slice(2);
+  const problems = await main(apk, folder).catch((err) => [
     `fonctions du téléphone non vérifiées : ${String(err.message).slice(0, 300)}`,
   ]);
-  const path = `${out}/problems.json`;
+  const path = `${folder}/problems.json`;
   const known = existsSync(path)
     ? JSON.parse(readFileSync(path, 'utf8'))
     : ['problems.json absent après le parcours'];
