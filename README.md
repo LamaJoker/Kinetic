@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.15.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.15.1-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -97,6 +97,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 ### 🤝 Amis
 
 - Invitation par code ou QR, fil des séances et des records, encouragements.
+- Séance ou profil envoyés par un lien : l'autre voit la séance, même sans avoir Kinetic, puis l'ajoute à ses modèles.
 - Rien n'est partagé par défaut.
 
 ### 🧭 Prise en main

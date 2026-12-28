@@ -6,6 +6,7 @@ import { closeAllLocalDatabases, supabase } from '@kinetic/adapters-web';
 import { createDeepLinkGate, firstLaunchUrl, maskHealthLink, parseDeepLink } from './deep-link';
 import { currentHistoryIdx } from './nav-motion';
 import { closeTopOverlay } from './overlay-back';
+import { takeShare } from './shared-link';
 import { pageBackground } from './palette';
 import { notify } from './notify';
 import { whenFirstRender } from './performance';
@@ -66,6 +67,7 @@ export function handleDeepLink(url: string): boolean {
   const link = parseDeepLink(url);
   if (!link) return false;
   if (!deepLinkGate(url)) return true;
+  takeShare(url); // séance ou profil reçus : montrés une fois la page affichée
   if (!link.action) {
     openRoute(link.route);
     return true;
@@ -132,9 +134,11 @@ export async function initMobile(): Promise<void> {
     /* ignore */
   }
 
-  void import('./autotest')
-    .then(({ runAutotest }) => runAutotest(openRoute))
-    .catch((err) => debugLog(`autotest: ${String(err).slice(0, 200)}`));
+  // Apps d'essai du simulateur et de l'émulateur seulement : absent des apps publiées.
+  if (import.meta.env.VITE_AUTOTEST === 'true')
+    void import('./autotest')
+      .then(({ runAutotest }) => runAutotest(openRoute))
+      .catch((err) => debugLog(`autotest: ${String(err).slice(0, 200)}`));
 
   // Écran de lancement retiré quand la première page est réellement affichée (et non
   // dès l'arrivée du script) : plus d'écran vide entre le logo et l'application sur un
@@ -174,7 +178,13 @@ export async function initMobile(): Promise<void> {
     // ── Cas 2 : app en ARRIÈRE-PLAN → deep link reçu ───────────────────
     CapApp.addListener('appUrlOpen', async ({ url }) => {
       debugLog(`appUrlOpen: ${debugUrl(url)}`);
-      if (handleDeepLink(url)) return;
+      if (handleDeepLink(url)) {
+        // Page rechargée : sur iPhone, getLaunchUrl rend ce lien-ci, le dernier ouvert (sur
+        // Android, toujours celui du lancement). Retenu, il n'est pas rejoué : ni feuille déjà
+        // fermée, ni deuxième verre d'eau.
+        if (Capacitor.getPlatform() === 'ios') firstLaunchUrl(url, sessionMemory());
+        return;
+      }
       if (!url.startsWith('com.lamajoker.kinetic://')) return;
       if (supabase) await handleOAuthCallback(supabase, url);
       else debugLog('appUrlOpen: supabase=null !');

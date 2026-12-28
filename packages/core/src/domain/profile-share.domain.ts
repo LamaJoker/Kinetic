@@ -1,22 +1,24 @@
 /**
- * Profile Share — token compact pour partager un "profil athlète" public.
+ * Partager son profil par un lien — jeton court `kp2.` (share-link.domain) :
  *
- * Contenu (volontairement minimal et public) :
- *   - Pseudo (libre, défaut "Athlète Kinetic")
- *   - Niveau XP
- *   - Streak courant
- *   - Total séances
- *   - Best lifts : { exerciseId, weightKg, reps, e1rmKg }[] — typiquement les
- *                  "Big Three" (squat, bench, deadlift) mais générique
+ *   kp2.Paul.14.23.187.Squat.140.5.163_3.z
  *
- * Format (v1) : "kp1.<base64url-json>" — préfixe distinct de `v1.` (workout-share)
- * pour qu'un router puisse facilement distinguer ?import=v1.x d'un ?profile=kp1.x.
+ * Contenu volontairement réduit : pseudo, niveau, série de jours, nombre de séances et
+ * quelques meilleures charges (nom de l'exercice, charge, répétitions, 1RM estimée).
  *
- * Pur, isomorphe Node/browser.
+ * Avant la 10.15.1, jeton `kp1.` : { p, l, k, t, b: [{ i, w, r, e }] }, dans le même ordre.
  */
+import {
+  decodeFields,
+  decodeToken,
+  encodeFields,
+  sharedNumber,
+  sharedText,
+} from './share-link.domain.js';
 
 export interface ProfileBestLift {
-  exerciseId: string;
+  /** Nom affiché de l'exercice : l'autre n'a pas forcément le même catalogue. */
+  name: string;
   weightKg: number;
   reps: number;
   e1rmKg: number;
@@ -30,112 +32,68 @@ export interface SharedProfile {
   bestLifts: ProfileBestLift[];
 }
 
-interface SharedProfileWire {
-  p: string;
-  l: number;
-  k: number;
-  t: number;
-  b: Array<{ i: string; w: number; r: number; e: number }>;
-}
+const VERSION = 'kp2.';
+const OLD_VERSION = 'kp1.';
+const PSEUDO_MAX = 32;
+const LIFT_MAX = 60;
+const LIFTS_MAX = 10;
 
-const VERSION_PREFIX = 'kp1.';
+const whole = (value: unknown, min: number, max: number): number =>
+  Math.floor(sharedNumber(value, min, max));
+const kilos = (value: unknown, max: number): number =>
+  Math.round(sharedNumber(value, 0, max) * 10) / 10;
 
 export function encodeProfile(profile: SharedProfile): string {
-  const wire: SharedProfileWire = {
-    p: profile.pseudo.slice(0, 32),
-    l: Math.max(1, Math.floor(profile.level || 1)),
-    k: Math.max(0, Math.floor(profile.streak || 0)),
-    t: Math.max(0, Math.floor(profile.totalSessions || 0)),
-    b: profile.bestLifts.slice(0, 10).map((lift) => ({
-      i: lift.exerciseId,
-      w: roundNum(lift.weightKg),
-      r: Math.max(1, Math.floor(lift.reps)),
-      e: roundNum(lift.e1rmKg),
-    })),
-  };
-  return `${VERSION_PREFIX}${base64urlEncode(JSON.stringify(wire))}`;
+  return encodeFields(VERSION, [
+    sharedText(profile.pseudo, PSEUDO_MAX),
+    whole(profile.level, 1, 99),
+    whole(profile.streak, 0, 9999),
+    whole(profile.totalSessions, 0, 99999),
+    ...profile.bestLifts
+      .slice(0, LIFTS_MAX)
+      .flatMap((lift) => [
+        sharedText(lift.name, LIFT_MAX),
+        kilos(lift.weightKg, 1500),
+        whole(lift.reps, 1, 100),
+        kilos(lift.e1rmKg, 2000),
+      ]),
+  ]);
 }
 
+type Wire = Record<string, unknown>;
+
+/** Champs du jeton court, rangés comme dans l'ancien. */
+function readFields(token: string): Wire | null {
+  const fields = decodeFields(VERSION, token);
+  if (!fields) return null;
+  const [p, l, k, t, ...lifts] = fields;
+  const b: Wire[] = [];
+  while (lifts.length) {
+    const [i, w, r, e] = lifts.splice(0, 4);
+    b.push({ i, w, r, e });
+  }
+  return { p, l, k, t, b };
+}
+
+/** Profil d'un jeton ; `null` s'il est abîmé. Tout est vérifié : il vient d'ailleurs. */
 export function decodeProfile(token: string): SharedProfile | null {
-  if (typeof token !== 'string' || !token.startsWith(VERSION_PREFIX)) return null;
-  const b64 = token.slice(VERSION_PREFIX.length);
-  let json: string;
-  try {
-    json = base64urlDecode(b64);
-  } catch {
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object') return null;
-  const wire = parsed as Partial<SharedProfileWire>;
-  if (typeof wire.p !== 'string') return null;
-
-  const bestLifts: ProfileBestLift[] = Array.isArray(wire.b)
-    ? wire.b
-        .filter(
-          (x): x is SharedProfileWire['b'][number] =>
-            Boolean(x) && typeof x === 'object' && typeof x.i === 'string',
-        )
-        .map((x) => ({
-          exerciseId: x.i,
-          weightKg: clampNum(x.w, 0, 1500, 0),
-          reps: clampInt(x.r, 1, 100, 1),
-          e1rmKg: clampNum(x.e, 0, 2000, 0),
-        }))
-    : [];
-
+  const wire = readFields(token) ?? (decodeToken(OLD_VERSION, token) as Wire | null);
+  if (typeof wire?.['p'] !== 'string') return null;
+  const lifts = Array.isArray(wire['b']) ? (wire['b'] as unknown[]) : [];
   return {
-    pseudo: wire.p.slice(0, 32),
-    level: clampInt(wire.l, 1, 99, 1),
-    streak: clampInt(wire.k, 0, 9999, 0),
-    totalSessions: clampInt(wire.t, 0, 99999, 0),
-    bestLifts,
+    pseudo: sharedText(wire['p'], PSEUDO_MAX),
+    level: whole(wire['l'], 1, 99),
+    streak: whole(wire['k'], 0, 9999),
+    totalSessions: whole(wire['t'], 0, 99999),
+    bestLifts: lifts
+      .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+      .map((x) => ({
+        name: sharedText(x['i'], LIFT_MAX),
+        weightKg: kilos(x['w'], 1500),
+        reps: whole(x['r'], 1, 100),
+        e1rmKg: kilos(x['e'], 2000),
+      }))
+      .filter((x) => x.name)
+      .slice(0, LIFTS_MAX),
   };
-}
-
-export function buildProfileShareUrl(origin: string, token: string): string {
-  const trimmed = origin.replace(/\/$/, '');
-  return `${trimmed}/?profile=${encodeURIComponent(token)}`;
-}
-
-// ─── Helpers (dupliqués depuis workout-share pour éviter le couplage) ─────
-
-function roundNum(n: number): number {
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n * 10) / 10;
-}
-
-function clampNum(value: unknown, min: number, max: number, fallback: number): number {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
-}
-
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
-  const n = Math.floor(Number(value));
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
-}
-
-function base64urlEncode(input: string): string {
-  const utf8 = encodeURIComponent(input).replace(/%([0-9A-F]{2})/g, (_m, hex) =>
-    String.fromCharCode(parseInt(hex, 16)),
-  );
-  return btoa(utf8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64urlDecode(input: string): string {
-  let b64 = input.replace(/-/g, '+').replace(/_/g, '/');
-  while (b64.length % 4 !== 0) b64 += '=';
-  const binary = atob(b64);
-  const escaped = binary
-    .split('')
-    .map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
-    .join('');
-  return decodeURIComponent(escaped);
 }
