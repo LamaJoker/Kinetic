@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.15.3-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.16.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -104,6 +104,8 @@ Gratuite, sans publicité, utilisable hors ligne.
 
 - Visite guidée au premier lancement : les fonctionnalités phares, onglet par onglet.
 - « Tout Kinetic » : toutes les fonctionnalités en un écran, avec une recherche.
+- Tu viens de Strong ou de Hevy ? Ton historique s'importe en choisissant son fichier, dès la page Progression.
+- Pages encore vides : un exemple montre ce qui va s'y afficher.
 - Accueil allégé : une carte « Cette semaine » (objectif aligné sur ton programme), raccourcis regroupés ; cartes masquables.
 - Séries par muscle et par semaine selon ton objectif, et charges allégées à la reprise après une pause.
 
