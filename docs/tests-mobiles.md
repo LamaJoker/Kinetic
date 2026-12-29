@@ -34,8 +34,12 @@ Dossier du plan (`autotestDirectory`) :
   de l'APK publié, plus ce parcours, ouvert au pilote par son manifeste (`src/essai`).
 
 Chaque pilote enchaîne plusieurs installations neuves (`KINETIC_REPEAT` : 6 sur
-iPhone, 3 sur Android) et termine par la ligne `PROBLÈMES: [...]`, reprise dans
-`problems.json`.
+iPhone, 2 sur Android) et termine par la ligne `PROBLÈMES: [...]`, reprise dans
+`problems.json`. La dernière installation a le texte du téléphone agrandi : × 2 sur Android
+(le plus grand réglage d'Android 14 et suivants), « Accessibilité, grand » sur iPhone. À chaque
+écran, l'app donne la taille de son texte (`base`) et la liste de ce qu'on ne lit pas en entier
+(`illisible`), avec la règle des essais du navigateur (`apps/web/src/lib/text-fit.ts`,
+`tests/e2e/large-text.spec.ts`).
 
 ## Problèmes détectés
 
@@ -45,11 +49,20 @@ iPhone, 3 sur Android) et termine par la ligne `PROBLÈMES: [...]`, reprise dans
 - parcours incomplet (plus de 7 min) ou abandonné (rechargements répétés) ;
 - application arrêtée pendant ou à la fin du parcours ;
 - mannequin 3D d'une fiche d'exercice non dessiné ;
+- texte coupé, caché, collé à un autre ou sorti de son cadre, en taille normale comme agrandie ;
+  taille du texte du téléphone non suivie (`packages/core/src/domain/text-size.domain.ts`) ;
 - iPhone seulement : scanner de codes-barres (plugin natif `KineticBarcode`) non enregistré
   — la sonde `scanner` de l'étape doit valoir « enregistré (caméra absente) » dans le
   simulateur ;
-- Android seulement : `FATAL EXCEPTION` ou `ANR` de l'app dans logcat, et arrêt
-  détecté dès l'étape en cours (`pidof`).
+- Android seulement : `FATAL EXCEPTION` de l'app dans logcat, app bloquée (« ANR », sauf image
+  lente à dessiner, voir plus bas), et arrêt détecté dès l'étape en cours (`pidof`) ;
+- Android 11 (API 30) : sa WebView d'origine (83) est trop ancienne pour l'app. Le message qui dit
+  quoi mettre à jour (`apps/web/public/compat.js`) doit s'afficher, en entier à l'écran, avec un
+  contraste d'au moins 4,5 mesuré sur la capture, au texte normal et au plus grand
+  (`systeme-ancien.png`, `systeme-ancien-grand-texte.png`).
+
+Une fenêtre « … ne répond pas » (Kinetic, barre du haut, lanceur) cache l'écran : le pilote touche
+« Attendre », comme le ferait quelqu'un. Pour Kinetic, il cherche ensuite la cause dans le journal.
 
 Les deux tests **échouent** dès qu'un problème est signalé ou que le pilote plante : une
 dernière étape vérifie que `problems.json` existe et est vide.
@@ -64,7 +77,10 @@ l'usage ; trois contrôles l'attrapent avant :
 - `tests/unit/android-shrink.test.ts` : chaque extension Capacitor installée a sa règle, et
   chaque fonction du téléphone appelée par l'app est essayée par le pilote ;
 - `tests/android/plugins.mjs`, dans les trois émulateurs : fichiers, rappels (et leur
-  icône), vibrations, widget, scanner, Health Connect (une pesée écrite puis relue),
+  icône), vibrations, widget (posé sur l'accueil du téléphone, en texte normal puis au plus
+  grand : `widget-demande.png`, `widget.png`, `widget-grand-texte.png`), taille du texte changée
+  pendant que l'app est ouverte (elle suit, sans se recharger), scanner, Health Connect (une pesée écrite puis
+  relue),
   partage, séance reçue par un lien puis renvoyée, lien collé à la main, lien du site ouvert
   par l'app (et le reste du site laissé au navigateur), app arrêtée puis rouverte sans rejouer
   son premier lien, export de Strong pris dans les téléchargements du téléphone, navigateur,
@@ -78,9 +94,11 @@ dépend des services de Google dans l'émulateur. Après une publication, relanc
 main suffit pour le lire.
 
 Sans carte graphique, l'émulateur met de 2 à 8 secondes à dessiner la première image d'un
-lancement, pour Kinetic comme pour les applis d'Android (« Davey! » dans le journal). Au-delà de
-5 secondes, Android peut juger l'app bloquée et la fermer (« ANR ») : avant d'accuser l'app,
-comparer `DrawStart` (son travail, quelques millisecondes) et `SwapBuffers` (le dessin).
+lancement, pour Kinetic comme pour les applis d'Android (« Davey! » dans le journal). Avec
+Android 16 surtout, cela dépasse les 5 secondes au bout desquelles Android juge l'app bloquée
+(« ANR »). `freezes` (`plugins.mjs`) compare alors, dans le journal complet, le travail de l'app
+(quelques millisecondes) et le dessin (`IssueDrawCommandsStart` à `SwapBuffers`) : 4 secondes de
+dessin, ou une machine saturée, expliquent le blocage ; sinon c'est l'app, et l'essai échoue.
 
 Nouvelle extension : ajouter son paquet dans `proguard-rules.pro` et ses fonctions dans
 `plugins.mjs` ; le test unitaire échoue sinon. Pas de tri des ressources

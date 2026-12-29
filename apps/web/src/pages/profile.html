@@ -38,7 +38,7 @@
   <div x-show="view === 'moi'" data-profile-view="moi">
     <!-- Héros : identité, niveau et XP -->
     <section class="k-hero mb-3" aria-label="Identité et niveau">
-      <div class="flex items-center gap-4">
+      <div class="flex items-center gap-4 big:flex-wrap">
         <div class="k-ring-box w-[4.75rem] h-[4.75rem] text-kinetic-neon">
           <svg class="k-ring" viewBox="0 0 36 36" aria-hidden="true" style="--k-ring-w: 2.4">
             <circle class="k-ring-track" cx="18" cy="18" r="16.6" pathLength="100" />
@@ -70,9 +70,9 @@
             </svg>
           </div>
         </div>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 big:basis-full">
           <p
-            class="font-display font-bold text-[1.375rem] leading-tight tracking-tight text-white truncate"
+            class="font-display font-bold text-[1.375rem] leading-tight tracking-tight text-white"
             x-text="displayName || 'Anonyme'"
           ></p>
           <p
@@ -115,7 +115,7 @@
         <p class="k-stat text-[1.75rem] text-kinetic-electric" x-text="$store.xp.streak + ''"></p>
         <p class="text-xs font-medium text-gray-400 mt-1.5">Série</p>
         <p
-          class="text-[11px] text-gray-500 tabular-nums"
+          class="text-[0.6875rem] text-gray-500 tabular-nums"
           x-text="'Record ' + $store.xp.bestStreak"
         ></p>
       </div>
@@ -488,7 +488,7 @@
           ></span>
           <span class="flex-1 min-w-0">
             <span
-              class="block text-base truncate"
+              class="block text-base"
               :class="$store.rewards.isUnlocked(reward.level) ? 'text-white' : 'text-gray-500'"
               x-text="reward.title"
             ></span>
@@ -705,7 +705,7 @@
         <div>
           <p class="text-sm font-semibold text-white mb-2">Couleur d'accent</p>
 
-          <div class="grid grid-cols-5 gap-2">
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2">
             <template x-for="theme in $store.rewards.availableThemes" :key="theme.id">
               <button
                 @click="$store.rewards.applyTheme(theme.id)"
@@ -1077,7 +1077,7 @@
                 «&nbsp;Encoder l'URL&nbsp;» ce texte, puis «&nbsp;Ouvrir les URL&nbsp;» avec cette
                 adresse, où [n] est la valeur n du dictionnaire :
                 <span class="mt-1 flex items-start gap-2">
-                  <span class="min-w-0 break-words text-white"
+                  <span class="min-w-0 text-white"
                     >com.lamajoker.kinetic://<wbr />open/sante?<wbr />n=[n]&amp;<wbr />d=[texte
                     encodé]</span
                   >
@@ -1120,7 +1120,7 @@
               <li>
                 «&nbsp;Ouvrir les URL&nbsp;», où [n] est la valeur n du dictionnaire :
                 <span class="mt-1 flex items-start gap-2">
-                  <span class="min-w-0 break-words text-white"
+                  <span class="min-w-0 text-white"
                     >com.lamajoker.kinetic://<wbr />open/sante-pesee?<wbr />n=[n]&amp;<wbr />ok=1</span
                   >
                   <button
@@ -1650,7 +1650,7 @@
     <h2 class="k-section mb-2.5 scroll-mt-6" data-profile-focus="donnees">Données</h2>
     <div class="k-list mb-3">
       <div class="k-row">
-        <span class="flex-1 min-w-0">
+        <span class="flex-1 min-w-0 big:basis-full">
           <span class="flex items-center gap-2 text-base text-white"> Exporter </span>
           <span class="block text-xs text-gray-500" x-text="lastBackupLabel"></span>
         </span>
@@ -2254,7 +2254,7 @@
         <template x-for="item in recoveryItems" :key="item.id">
           <div class="k-row">
             <span class="flex-1 min-w-0">
-              <span class="block text-sm text-white truncate" x-text="item.title"></span>
+              <span class="block text-sm text-white" x-text="item.title"></span>
               <span class="block text-xs text-gray-500" x-text="item.detail"></span>
             </span>
             <button

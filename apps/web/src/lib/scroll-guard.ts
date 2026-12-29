@@ -12,6 +12,9 @@
  *    vérifie à la fin et amène l'élément à l'écran sans animation si besoin.
  * 3. « Retour » rouvre la page à la hauteur quittée : `pageFilling()` dit jusqu'à quand la
  *    tenir, le temps que ses cartes soient toutes arrivées.
+ * 4. Un bouton touché en bas de l'écran ouvre sa section sous la barre du bas, et l'appui paraît
+ *    sans effet ; ou une autre section se referme plus haut, et la page saute ailleurs :
+ *    `revealOpened()` garde le bouton sous le doigt, et montre ce qu'il vient d'ouvrir.
  *
  * Cause observée : tests/e2e/mensurations-history.spec.ts échouait par intermittence
  * (champ « Cou » focalisé mais hors de l'écran) pour ces deux raisons.
@@ -150,5 +153,55 @@ export function bringIntoView(id: string, block?: ScrollLogicalPosition): void {
   afterShow(() => {
     const el = document.getElementById(id);
     if (el && !userActedSince(since)) glideTo(el, block);
+  });
+}
+
+/** Ce qui ouvre une section de la page : un repli, ou un bouton qui dit s'il est ouvert. */
+const OPENERS = '#app-outlet :is(summary, [aria-expanded]:not([aria-haspopup]))';
+/** Barres posées en bas de l'écran : onglets, séance en cours, minuteur de repos. */
+const BOTTOM_BARS = '.k-tabbar, .k-session-banner, .k-rest-capsule';
+
+/**
+ * Section ouverte par le bouton touché : s'il n'en paraît presque rien au-dessus de la barre du bas,
+ * la page monte juste assez pour la lire, le bouton restant à l'écran. Une feuille défile à part, et un
+ * formulaire qui s'ouvre amène lui-même son premier champ (`bringIntoView`, après celui-ci).
+ * Liste où une seule ligne reste ouverte : la précédente se referme plus haut, et le bouton filerait
+ * hors de l'écran ; il est remis sous le doigt avant que cela se voie.
+ */
+export function revealOpened(ev: Event): void {
+  const button = (ev.target as Element).closest?.(OPENERS);
+  if (!button || button.closest('.k-sheet, .k-stage')) return;
+  const fold = button.matches('summary') ? button.closest('details') : null;
+  const since = now();
+  const { top } = button.getBoundingClientRect();
+  let spot = top + scrollY; // place dans la page : un défilement ne la change pas
+  const hold = (): void => {
+    const at = button.getBoundingClientRect();
+    if (!at.height) return; // bouton retiré par son propre appui : plus rien à tenir
+    const next = at.top + scrollY;
+    if (next < spot - 2 && !userActedSince(since)) window.scrollBy(0, at.top - top);
+    spot = next;
+  };
+  const resized = new ResizeObserver(hold); // appelé avant que l'image soit montrée
+  resized.observe(button.closest('#app-outlet')!);
+  afterShow(() => {
+    resized.disconnect();
+    hold();
+    const opened = fold ? fold.open : button.getAttribute('aria-expanded') === 'true';
+    const at = button.getBoundingClientRect();
+    // Bouton descendu : ce qui s'est ouvert est au-dessus de lui, donc à l'écran.
+    if (!opened || Math.abs(at.top - top) > 2 || userActedSince(since)) return;
+    const section =
+      fold ??
+      document.getElementById(button.getAttribute('aria-controls') ?? '') ??
+      button.parentElement!.closest('.k-item, .k-card, .k-hero, .k-list, section, #app-outlet')!;
+    const box = section.getBoundingClientRect();
+    const bars = [...document.querySelectorAll(BOTTOM_BARS)];
+    const tops = bars.map((bar) => bar.getBoundingClientRect().top || innerHeight);
+    const floor = Math.min(innerHeight, ...tops);
+    const little = innerHeight / 5;
+    const by = Math.min(box.bottom + 16 - floor, at.top - little);
+    if (by <= 0 || box.bottom <= floor || floor - Math.max(at.bottom, box.top) >= little) return;
+    window.scrollBy({ top: by, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   });
 }

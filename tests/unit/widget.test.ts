@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { update, canPin, requestPin } = vi.hoisted(() => ({
@@ -46,6 +48,44 @@ describe('buildWidgetSnapshot', () => {
       total: 0,
       date: '2026-05-16',
     });
+  });
+});
+
+describe('mise en page du widget Android', () => {
+  const RES = resolve(__dirname, '../../apps/web/android/app/src/main/res');
+  const layouts = readdirSync(join(RES, 'layout')).filter((f) => f.startsWith('widget_'));
+  const texts = readFileSync(join(RES, 'values/widget.xml'), 'utf8');
+
+  it('avant la première mise à jour (aperçu à l’ajout) : des phrases, jamais un numéro', () => {
+    // Un pluriel n'est pas un texte fixe : Android affichait « @2131558402 ».
+    expect(layouts.length).toBe(2);
+    for (const file of layouts) {
+      const layout = readFileSync(join(RES, 'layout', file), 'utf8');
+      const fixed = [...layout.matchAll(/android:text="@([^"]+)"/g)].map((m) => m[1]!);
+      expect(fixed.length, file).toBeGreaterThan(2);
+      for (const name of fixed) {
+        expect(name, file).toMatch(/^string\//);
+        expect(texts, name).toContain(`<string name="${name.slice('string/'.length)}">`);
+      }
+      // « 0 / 0 » : montré seulement une fois la routine connue (KineticWidgetProvider).
+      expect(layout, file).toMatch(
+        /android:id="@\+id\/widget_count"[^>]*android:visibility="gone"/,
+      );
+    }
+  });
+
+  it('tout ce que l’app y écrit ou y cache existe dans les deux tailles', () => {
+    // Un repère absent d'une mise en page serait ignoré par Android, sans erreur.
+    const provider = readFileSync(
+      join(RES, '../java/com/lamajoker/kinetic/KineticWidgetProvider.java'),
+      'utf8',
+    );
+    const ids = new Set([...provider.matchAll(/R\.id\.(widget_\w+)/g)].map((m) => m[1]!));
+    expect(ids.size).toBeGreaterThan(5);
+    for (const file of layouts) {
+      const layout = readFileSync(join(RES, 'layout', file), 'utf8');
+      for (const id of ids) expect(layout, `${file} : ${id}`).toContain(`"@+id/${id}"`);
+    }
   });
 });
 

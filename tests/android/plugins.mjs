@@ -59,6 +59,38 @@ export function missingCode(log) {
   return [...found];
 }
 
+/**
+ * Blocages de l'app vus par Android (« ANR », logcat -v time), et leur cause quand ce n'est pas elle :
+ * sans carte graphique, l'émulateur met plusieurs secondes à dessiner une première image (« Davey! »,
+ * de l'ordre de dessiner à l'image rendue), ou sa machine est saturée (12 tâches pour 3 cœurs).
+ */
+export function freezes(log) {
+  const lines = log.split(/\r?\n/);
+  const clock = (line) => {
+    const [, h, m, s] = /^\S+ (\d+):(\d+):([\d.]+)/.exec(line) ?? [];
+    return h * 3600 + m * 60 + Number(s);
+  };
+  const images = lines.flatMap((line) => {
+    const m = /\(\s*(\d+)\): Davey!.* IssueDrawCommandsStart=(\d+), SwapBuffers=(\d+)/.exec(line);
+    return m ? [{ pid: m[1], at: clock(line), seconds: (m[3] - m[2]) / 1e9 }] : [];
+  });
+  return lines.flatMap((line, i) => {
+    if (!line.includes(`ANR in ${PKG} `)) return [];
+    const report = lines.slice(i, i + 12).join('\n');
+    const id = /PID: (\d+)/.exec(report)?.[1];
+    const load = Number(/Load: ([\d.]+)/.exec(report)?.[1] ?? 0);
+    const drawing = Math.max(
+      0,
+      ...images
+        .filter((d) => d.pid === id && Math.abs(d.at - clock(line)) < 15)
+        .map((d) => d.seconds),
+    );
+    const slow = drawing >= 4 && `image dessinée en ${drawing.toFixed(1)} s, sans carte graphique`;
+    const cause = slow || (load >= 12 && `machine saturée (charge ${load})`) || null;
+    return [{ at: line.slice(6, 14), load, cause }];
+  });
+}
+
 /** Icône d'une notification affichée (dumpsys notification) : numéro de ressource, ou null. */
 export function notificationIcon(dump, id) {
   const block = dump
@@ -75,13 +107,15 @@ export function topActivity(dump) {
   return m?.[1] ?? '';
 }
 
-/** Ce qu'un écran d'Android montre (uiautomator dump) : nom de chaque élément et son milieu. */
+/** Ce qu'un écran d'Android montre (uiautomator dump) : nom, repère, milieu, hauteur, et si cela se touche. */
 export function screenItems(xml) {
   return [...xml.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
     const read = (field) => new RegExp(` ${field}="([^"]*)"`).exec(node)?.[1] ?? '';
     const name = read('text') || read('content-desc');
     const box = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(read('bounds'))?.slice(1).map(Number);
-    return name && box ? [{ name, x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 }] : [];
+    if (!name || !box) return [];
+    const [x, y, height] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2, box[3] - box[1]];
+    return [{ name, id: read('resource-id'), x, y, height, button: read('clickable') === 'true' }];
   });
 }
 
@@ -92,8 +126,27 @@ function adb(...args) {
   return `${p.stdout ?? ''}${p.stderr ?? ''}`.trim();
 }
 const sh = (command) => adb('shell', command);
+/** Ce que montre l'écran du téléphone. */
+function look() {
+  sh('uiautomator dump /data/local/tmp/ecran.xml');
+  return screenItems(sh('cat /data/local/tmp/ecran.xml'));
+}
+async function touchItem({ x, y }) {
+  sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+  await pause(1500);
+}
+/**
+ * « … ne répond pas » (Kinetic, barre du haut, lanceur) cache l'écran : « Attendre », comme le ferait
+ * quelqu'un. Pour Kinetic, le journal dit à la fin si elle était vraiment bloquée (freezes).
+ */
+async function closeFrozen() {
+  if (!sh('dumpsys window windows').includes('Application Not Responding: ')) return;
+  const wait = look().find((e) => e.id === 'android:id/aerr_wait');
+  if (wait) await touchItem(wait);
+}
 /** Écran du téléphone, joint au rapport. */
-function picture(name) {
+async function picture(name) {
+  await closeFrozen();
   const p = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 });
   if (p.stdout?.length) writeFileSync(join(out, `${name}.png`), p.stdout);
 }
@@ -266,16 +319,19 @@ const press = (name) =>
       `[b.ariaLabel, b.textContent.trim(), b.innerText.trim()].includes(${JSON.stringify(name)})).at(-1))`,
   );
 
-/** Touche un élément d'un écran d'Android, s'il paraît dans les secondes qui suivent. */
+/**
+ * Touche un élément d'un écran d'Android, s'il paraît dans les secondes qui suivent : le bouton
+ * d'abord, un titre peut porter le même nom.
+ */
 async function touch(name, tries = 6) {
   let seen = [];
   for (let i = 0; i < tries; i++) {
-    sh('uiautomator dump /data/local/tmp/ecran.xml');
-    seen = screenItems(sh('cat /data/local/tmp/ecran.xml'));
-    const item = seen.find((e) => name.test(e.name));
+    await closeFrozen();
+    seen = look();
+    const named = seen.filter((e) => name.test(e.name));
+    const item = named.find((e) => e.button) ?? named[0];
     if (item) {
-      sh(`input tap ${Math.round(item.x)} ${Math.round(item.y)}`);
-      await pause(1500);
+      await touchItem(item);
       return '';
     }
     await pause(1500);
@@ -341,15 +397,85 @@ async function device() {
   await call('SplashScreen', 'hide');
 }
 
-async function widget() {
-  const date = '2026-12-01';
-  const snapshot = { streak: 3, lastActiveDate: date, done: 2, total: 5, date };
+/**
+ * Widget posé sur l'écran d'accueil du téléphone, comme au doigt : texte normal, puis au plus grand.
+ * Android ne dit pas si un texte y est coupé : à juger sur les deux captures.
+ */
+async function widget(api) {
+  const date = await page.run(
+    '((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`)(new Date())',
+  );
+  const snapshot = { streak: 12, lastActiveDate: date, done: 2, total: 5, date };
   await call('KineticWidget', 'update', snapshot);
   const { supported } = await call('KineticWidget', 'canPin');
   if (!supported) return 'épinglage non proposé par ce lanceur';
-  const { seen, answer } = await screen(native('KineticWidget', 'requestPin', {}));
-  expect(answer.ok?.requested === true, `demande : ${JSON.stringify(answer)}`);
-  return seen;
+  await page.run(
+    `window.__essai = null; ${native('KineticWidget', 'requestPin', {})}` +
+      '.then((r) => { window.__essai = r; }); true',
+  );
+  await pause(4000);
+  const seen = top();
+  expect(seen !== MAIN, "la demande d'ajout du widget ne s'est pas affichée");
+  await picture('widget-demande');
+  const unread = look().find((e) => /^@\d+$/.test(e.name));
+  expect(!unread, `aperçu du widget : « ${unread?.name} » au lieu d'un texte`);
+  // La demande se referme quand l'accueil l'a prise : un toucher peut se perdre sur l'émulateur.
+  for (let i = 0; i < 3 && top() === seen; i++) {
+    const refusal = await touch(/^(add automatically|add to home screen)$/i);
+    if (top() === seen) expect(!refusal, refusal);
+  }
+  expect(top() !== seen, "la demande d'ajout du widget est restée affichée");
+  const answer = await page.run('window.__essai');
+  expect(answer?.ok?.requested === true, `demande : ${JSON.stringify(answer)}`);
+
+  sh('input keyevent KEYCODE_HOME');
+  await pause(2500);
+  /** Textes du widget à l'écran ; s'il n'est pas sur cette page de l'accueil, page suivante. */
+  const texts = async () => {
+    for (let i = 0; i < 3; i++) {
+      const items = look();
+      if (items.some((e) => e.name === 'jours de série')) return items;
+      sh('input swipe 650 800 70 800 200');
+      await pause(1500);
+    }
+    return [];
+  };
+  const normal = await texts();
+  await picture('widget');
+  if (!normal.length) {
+    const posed = sh('dumpsys appwidget')
+      .split('\n')
+      .filter((l) => l.includes(PKG));
+    console.log(`  widgets connus d'Android :\n${posed.slice(0, 12).join('\n')}`);
+  }
+  sh(`settings put system font_scale ${api < 34 ? 1.3 : 2}`); // le plus grand réglage proposé
+  await pause(5000);
+  // Redessiné à l'ouverture de l'app, comme chaque jour : Android ne le fait pas toujours de lui-même.
+  sh(`am start -W -n ${MAIN}`);
+  await pause(2000);
+  await call('KineticWidget', 'update', snapshot);
+  sh('input keyevent KEYCODE_HOME');
+  await pause(2500);
+  const large = await texts();
+  await picture('widget-grand-texte');
+  sh('settings put system font_scale 1.0');
+  sh(`am start -W -n ${MAIN}`);
+  await pause(2000);
+  expect(top() === MAIN, `retour à l'app : ${top()}`);
+  for (const items of [normal, large]) {
+    const names = items.map((e) => e.name);
+    for (const text of ['12', 'jours de série', 'Encore 3 tâches'])
+      expect(names.includes(text), `widget sans « ${text} » : ${names.join(', ')}`.slice(0, 300));
+    // La place de chacun : le chiffre de la série reste le plus gros, même au plus grand texte.
+    const [streak, label] = ['12', 'jours de série'].map(
+      (t) => items.find((e) => e.name === t).height,
+    );
+    expect(
+      streak > label,
+      `widget : ${streak} px pour « 12 », ${label} px pour « jours de série »`,
+    );
+  }
+  return `posé sur l'accueil (${seen})`;
 }
 
 async function scanner(api) {
@@ -426,6 +552,34 @@ async function share() {
 const tooOld = async () =>
   (await page.run("typeof [].at === 'function'")) ? '' : 'WebView trop ancienne, non essayé';
 
+/**
+ * Taille du texte changée dans les réglages rapides d'Android, l'app ouverte : la page suit aussitôt,
+ * sans être rechargée (une séance en cours s'y perdrait), puis revient à sa taille.
+ */
+async function textSize() {
+  const skipped = await tooOld();
+  if (skipped) return skipped;
+  await page.run("window.__essai = 'même page'; true");
+  const seen = [];
+  try {
+    for (const scale of [1.3, 2, 1]) {
+      sh(`settings put system font_scale ${scale}`);
+      await pause(2500);
+      const { base, width } = await page.run(
+        '({ base: parseFloat(getComputedStyle(document.documentElement).fontSize), width: innerWidth })',
+      );
+      // Un seizième de l'écran au plus (packages/core, text-size.domain.ts).
+      const wanted = Math.min(16 * scale, Math.max(20, width / 16));
+      expect(Math.abs(base - wanted) < 0.3, `×${scale} : base ${base} px, voulu ${wanted} px`);
+      seen.push(`×${scale} : ${base} px`);
+    }
+  } finally {
+    sh('settings put system font_scale 1.0');
+  }
+  expect((await page.run('window.__essai')) === 'même page', 'page rechargée');
+  return seen.join(', ');
+}
+
 /** Feuille qui montre la séance ou le profil reçus. */
 const SHEET = "document.querySelector('[data-received-share]')";
 
@@ -486,7 +640,7 @@ async function siteLink(api) {
   await press('Créer mon profil');
   await until('séance reçue, profil créé', `location.pathname === '/' && !!${SHEET}`);
   await pause(6000); // le temps de l'image 3D, et que « Profil créé » s'efface
-  picture('lien-du-site');
+  await picture('lien-du-site');
   await press('Non merci');
   sh('input keyevent KEYCODE_HOME');
   await pause(1000);
@@ -582,12 +736,12 @@ async function importedHistory() {
   sh(`am start -W ${tap(`${PKG}://open/progression`)}`);
   await until('Progression encore vide', `!!${field}`);
   await pause(2500); // le temps de l'image 3D
-  picture('progression-vide');
+  await picture('progression-vide');
   await page.run(`${field}.click()`);
   await pause(4000);
   const seen = top();
   expect(seen !== MAIN, "aucun sélecteur de fichier ne s'ouvre");
-  picture('choix-du-fichier');
+  await picture('choix-du-fichier');
   // Fichiers récents d'abord ; sinon le dossier des téléchargements, dans le menu.
   if (await touch(/^strong\.csv$/)) {
     await touch(/^Show roots$/);
@@ -600,7 +754,7 @@ async function importedHistory() {
     `!${field} && /2\\sséances importées/.test(document.body.innerText)`,
   );
   await pause(2500);
-  picture('historique-importe');
+  await picture('historique-importe');
   expect(top() === MAIN, `à l'écran : ${top()}`);
   return seen;
 }
@@ -696,7 +850,8 @@ async function main(apk, folder) {
     fichiers: files,
     rappels: reminders,
     'vibrations, barre d’état, écran de lancement': device,
-    widget,
+    widget: () => widget(api),
+    'texte agrandi, app ouverte': textSize,
     'code-barres': () => scanner(api),
     'Health Connect': () => health(api),
     partage: share,
@@ -712,6 +867,7 @@ async function main(apk, folder) {
   };
   for (const [name, check] of Object.entries(checks)) {
     try {
+      await closeFrozen();
       const note = await check();
       console.log(`✓ ${name}${note ? ` (${note})` : ''}`);
       if (pid() !== running) throw new Error("l'app s'est arrêtée");
@@ -731,6 +887,11 @@ async function main(apk, folder) {
   const missing = missingCode(log);
   for (const line of missing) problems.push(`code ou ressource absents de l'app : ${line}`);
   console.log(`journal relu : ${missing.length} trace(s) de code absent`);
+  for (const { at, load, cause } of freezes(log)) {
+    console.log(`« Kinetic ne répond pas » à ${at} : ${cause ?? "l'app elle-même"}`);
+    if (!cause)
+      problems.push(`application bloquée (ANR) à ${at}, charge ${load} : voir le journal`);
+  }
   console.log(`app publiée : ${await published().catch((err) => err.message)}`);
   return problems;
 }
