@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.19.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.20.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -17,26 +17,26 @@ explique chacun de ses conseils et ne pose jamais de diagnostic.
 
 Gratuite, sans publicité, utilisable hors ligne.
 
-## 🆕 Nouveau dans la 10.19
+## 🆕 Nouveau dans la 10.20
 
-**La Nutrition en images** : chaque aliment et chaque repas a son dessin, pour le repérer d'un coup
-d'œil dans la recherche, le journal, les recettes et l'historique. Un aliment que tu crées ou que tu
-scannes en a un aussi, choisi d'après son nom.
+**Ta photo de profil** : choisis-la ou prends-la, cadre-la du doigt ; elle s'affiche dans Profil et sur
+l'accueil. Elle reste privée : tes amis ne la voient que si tu actives « Montrer à mes amis ».
 
-Corrigé aussi : dans le « Défi de la semaine » entre amis, chacun retrouve son emoji.
+**Les derniers emojis deviennent des dessins**, les mêmes sur tous les téléphones : avatars et
+réactions des amis, médailles, Bilan, récompenses de niveau, tâches de Récupération.
 
 <table>
   <tr>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Journal&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Recherche&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;En&nbsp;une&nbsp;phrase&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Historique&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Cadrer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Ma&nbsp;photo&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Amis&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Bilan&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/roadmap/10.19-journal.jpg" width="183" alt="Journal du jour : un dessin devant chaque aliment et chaque repas"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.19-recherche.jpg" width="183" alt="Recherche d'un aliment : chaque résultat a son dessin"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.19-phrase.jpg" width="183" alt="Un repas écrit en une phrase : trois aliments reconnus, trois dessins"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.19-historique.jpg" width="183" alt="Historique : une journée passée, un dessin par aliment"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.20-cadrer.jpg" width="183" alt="Cadre ta photo : une photo dans un rond, un curseur de zoom, « Montrer à mes amis » éteint"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.20-photo.jpg" width="183" alt="Photo de profil : la photo choisie, et les boutons pour la changer ou la retirer"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.20-amis.jpg" width="183" alt="Amis : le défi de la semaine et le fil, avec des photos de profil et des emojis dessinés"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.20-bilan.jpg" width="183" alt="Bilan de l’année : la page « Records battus », avec sa coupe dessinée"></td>
   </tr>
 </table>
 
@@ -123,6 +123,7 @@ Les versions précédentes, en images : [`ROADMAP.md`](ROADMAP.md#en-images).
 ### 🤝 Amis
 
 - Invitation par code ou QR, fil des séances et des records, encouragements.
+- Ta photo de profil : cadrée du doigt, affichée dans Profil et sur l'accueil ; tes amis ne la voient que si tu actives « Montrer à mes amis ».
 - Séance ou profil envoyés par un lien : l'autre voit la séance, même sans avoir Kinetic, puis l'ajoute à ses modèles. Sur Android, le lien ouvre directement l'app ; sur iPhone, il se colle dans l'app.
 - Rien n'est partagé par défaut.
 
@@ -132,6 +133,7 @@ Les versions précédentes, en images : [`ROADMAP.md`](ROADMAP.md#en-images).
 - « Tout Kinetic » : toutes les fonctionnalités en un écran, avec une recherche.
 - Tu viens de Strong ou de Hevy ? Ton historique s'importe en choisissant son fichier, dès la page Progression.
 - Pages encore vides : un exemple montre ce qui va s'y afficher.
+- Dessins de l'app plutôt qu'emojis du téléphone : les mêmes images partout, sur toutes les marques.
 - Texte agrandi dans les réglages du téléphone : toutes les pages suivent, sans rien couper, sur Android comme sur iPhone.
 - Accueil allégé : une carte « Cette semaine » (objectif aligné sur ton programme), raccourcis regroupés ; cartes masquables.
 - Séries par muscle et par semaine selon ton objectif, et charges allégées à la reprise après une pause.
@@ -153,7 +155,7 @@ la main n'est jamais écrasée.
 - Avec un compte, chaque utilisateur n'accède qu'à ses propres données ; supprimer le compte demande une connexion récente.
 - Restaurer une sauvegarde fusionne au lieu d'écraser : les pesées saisies depuis sont gardées.
 - La clé de ton compte Garmin ne quitte jamais l'appareil.
-- Rien n'est partagé avec tes amis sans ton accord.
+- Rien n'est partagé avec tes amis sans ton accord, ta photo de profil comprise.
 
 ## 🎬 Essayer en un instant
 

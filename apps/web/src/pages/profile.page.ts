@@ -230,6 +230,7 @@ import {
 } from '../lib/auto-backup';
 import { fullReload } from '../lib/full-reload';
 import { forgetDeviceAccount } from '../lib/device-account';
+import { eraseShared } from '../lib/friends/photo';
 import { notify } from '../lib/notify';
 import { healthShortcutsAvailable } from '../lib/health-shortcut-gate';
 import { loadLazyComponent } from '../lib/lazy-component';
@@ -320,6 +321,7 @@ export function rewardsDigest<R extends { level: number; title: string }>(
 
 // Section « Amis et partage » : composant imbriqué, enregistré avec la page (page-components.ts).
 export { friendsSharing } from '../components/friends-sharing';
+export { avatarSheet } from '../components/avatar-sheet';
 
 export function profile() {
   return {
@@ -635,7 +637,9 @@ export function profile() {
           this.displayName = profileData.displayName ?? '';
           this.displayNameInput = this.displayName;
         }
-        this._syncAvatarName();
+        void (Alpine.store('auth') as { loadProfile?: () => Promise<void> } | undefined)
+          ?.loadProfile?.()
+          .catch(() => undefined);
         if (stats && typeof stats === 'object') {
           this.tasksCompleted = stats.tasksCompleted ?? 0;
         }
@@ -1382,6 +1386,7 @@ export function profile() {
         const storage = await getSyncedStorage();
         if (!storage || !storage.syncEnabled)
           throw new Error('Aucun compte cloud sur cet appareil.');
+        await eraseShared();
         await storage.deleteAllCloudData();
         this.cloudDeleteState = 'done';
         setTimeout(() => void fullReload(), 1500);

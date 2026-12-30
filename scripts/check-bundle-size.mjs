@@ -42,11 +42,11 @@ const DIST = join(process.cwd(), 'apps', 'web', 'dist');
 
 // Budgets en octets (raw / gzip / brotli)
 export const BUDGETS = {
-  // Tout dist (police, schémas SVG, gabarits…), sauf les copies de index.html propres au site : l'app est installée sur le téléphone,
-  // relevé de 2 à 3 MiB ; la vitesse d'ouverture reste tenue par initialJsGzip.
-  // Puis relevé de 3 à 3,05 MiB (signalé à l'utilisateur avec la livraison) pour la v10.12.0 :
-  // dépassement réel de 15 845 o. Gabarits, données et SVG sont déjà minifiés.
-  totalDist: Math.round(3.05 * 1024 * 1024),
+  // Tout dist (police, données, gabarits…), sauf les copies de index.html propres au site :
+  // l'app est installée sur le téléphone, relevé de 2 à 3 MiB ; la vitesse d'ouverture reste
+  // tenue par initialJsGzip. Relevé à 3,05 MiB pour la v10.12.0, puis abaissé à 2,9 MiB pour la
+  // v10.20.0 : les 204 schémas d'exercices tiennent dans un seul fichier, −241 Ko.
+  totalDist: Math.round(2.9 * 1024 * 1024),
   singleJsRaw: 350 * 1024, // 350 KiB par fichier JS
   singleJsGzip: 110 * 1024, // 110 KiB gzip par fichier JS
   initialJsGzip: 130 * 1024, // 130 KiB gzip chargés avant le premier écran
@@ -301,7 +301,10 @@ export const BUDGETS = {
   // (12,2 KiB) et les mots qui les choisissent, marques comprises (6,7 KiB). Ce lot n'est chargé
   // qu'avec les pages Nutrition. La base d'aliments livrée perd deux champs jamais lus (−1,9 Ko
   // gzip).
-  contentJsGzip: 52 * 1024,
+  // Puis relevé de 52 à 58 KiB (signalé à l'utilisateur avec la livraison) pour la v10.20.0
+  // (dépassement réel : 57,7 KiB) : 52 dessins à la place des derniers emojis (amis, récompenses
+  // de niveau, Bilan, tâches de Vitalité), lus à la première page qui en montre un.
+  contentJsGzip: 58 * 1024,
   // Tout le CSS. Relevé de 30 à 31 KiB (signalé à l'utilisateur avec la livraison) pour la
   // v10.4.0 (dépassement réel : 30,7 KiB) : barre et disques animés du bilan en histoire.
   // Ces règles sont dans le CSS de la page Bilan, chargé seulement quand on l'ouvre.
