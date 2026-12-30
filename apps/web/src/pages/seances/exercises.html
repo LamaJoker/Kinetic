@@ -203,10 +203,10 @@
             Objectif
           </button>
         </div>
-        <!-- La dernière fois + feuille Historique de l'exercice -->
+        <!-- La dernière fois, toutes ses séries + feuille Historique de l'exercice -->
         <div class="mt-1 flex items-center gap-2">
           <p
-            class="line-clamp-2 min-w-0 flex-1 text-xs text-gray-500 tabular-nums"
+            class="min-w-0 flex-1 text-xs text-gray-500 tabular-nums"
             x-text="lastTimeLabel(entry.exerciseId)"
           ></p>
           <button
@@ -360,7 +360,7 @@
               <span class="min-w-0 flex-1 text-base text-white">Fixer un objectif de force</span>
             </a>
             <a href="/minuteurs?finisher=1" class="k-row active:!bg-kinetic-raised">
-              <span class="min-w-0 flex-1 text-base text-white">Finisher HIIT</span>
+              <span class="min-w-0 flex-1 text-base text-white">Finir par du HIIT</span>
               <span class="text-xs text-gray-500">Tabata, EMOM…</span>
             </a>
           </div>
@@ -548,7 +548,10 @@
                       x-text="i + 1"
                     ></span>
                     <span class="min-w-0 flex-1 text-xs tabular-nums text-gray-500">
-                      <span x-show="!isTimedEntrySet(s)" class="whitespace-nowrap text-sm">
+                      <span
+                        x-show="!isTimedEntrySet(s)"
+                        class="mr-1.5 whitespace-nowrap text-sm big:mr-0"
+                      >
                         <span
                           class="text-lg font-semibold text-white"
                           x-text="$num.loc(s.weightKg)"
@@ -559,18 +562,13 @@
                       </span>
                       <span
                         x-show="isTimedEntrySet(s)"
-                        class="text-base font-semibold leading-tight text-white"
+                        class="mr-1.5 text-base font-semibold leading-tight text-white"
                         x-text="$num.loc(timedMain(s))"
                       ></span>
                       <span
-                        x-show="isTimedEntrySet(s) ? isTimedSetPr(entry, s) : isSetPr(entry, s)"
-                        class="ml-1.5 text-[0.6875rem] font-bold text-kinetic-electric"
-                        >PR</span
-                      >
-                      <span
                         x-show="intensityTag(s)"
                         x-text="intensityTag(s)"
-                        class="ml-1.5 text-[0.6875rem] font-bold text-kinetic-neon"
+                        class="mr-1.5 text-[0.6875rem] font-bold text-kinetic-neon"
                       ></span>
                       <span class="float-right mt-1 flex gap-2 text-right text-sm">
                         <span class="w-9 text-gray-400" x-text="$num.loc(s.rpe)"></span>
@@ -580,6 +578,12 @@
                           x-text="setSideValue(s)"
                         ></span>
                       </span>
+                      <!-- Après RPE et e1RM : ils gardent leur place à côté de la charge. -->
+                      <span
+                        x-show="isTimedEntrySet(s) ? isTimedSetPr(entry, s) : isSetPr(entry, s)"
+                        class="mr-1.5 whitespace-nowrap text-[0.6875rem] font-bold text-kinetic-electric"
+                        >Record</span
+                      >
                       <span
                         class="whitespace-nowrap"
                         x-text="previousHint(entry.exerciseId, i)"
@@ -695,13 +699,13 @@
               </div>
             </template>
 
-            <div class="mb-2.5 flex items-baseline justify-between gap-2 px-1">
+            <div class="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
               <p class="font-display text-xl font-bold text-white" x-text="draftTitle(entry)"></p>
               <p
                 class="text-sm font-semibold text-kinetic-electric"
                 x-show="!draftWarmup && isNewPr(entry.exerciseId, draft.weightKg, draft.reps)"
               >
-                Nouveau PR !
+                Nouveau record !
               </p>
             </div>
             <p
@@ -805,6 +809,7 @@
                       step="0.5"
                       inputmode="decimal"
                       x-model.number="draft.weightKg"
+                      :style="$num.fit(draft.weightKg)"
                       class="block h-16 w-full min-w-0 rounded-lg bg-transparent text-center font-display font-bold leading-none tabular-nums text-white k-nospin"
                     />
                     <button
@@ -1063,10 +1068,10 @@
                 <div
                   class="flex flex-wrap items-center gap-2 rounded-2xl bg-kinetic-elevated py-2 pl-3 pr-2 ring-1 ring-inset ring-white/[0.06]"
                 >
-                  <label for="f-seances-timed-kg" class="min-w-[5rem] flex-1 text-base text-white"
+                  <label for="f-seances-timed-kg" class="min-w-[4rem] flex-1 text-base text-white"
                     >Charge <span class="text-sm text-gray-500">facultative</span></label
                   >
-                  <div class="ml-auto flex items-center gap-[8px]">
+                  <div class="ml-auto flex items-center gap-1">
                     <input
                       id="f-seances-timed-kg"
                       type="number"
@@ -1075,7 +1080,7 @@
                       inputmode="decimal"
                       placeholder="0"
                       x-model.number="draft.weightKg"
-                      class="h-12 w-[max(68px,3.4rem)] rounded-lg bg-transparent text-center font-display text-2xl font-bold tabular-nums text-white k-nospin"
+                      class="h-12 w-[max(82px,4.1rem)] rounded-lg bg-transparent text-center font-display text-2xl font-bold tabular-nums text-white k-nospin"
                     />
                     <div
                       class="flex h-12 w-[max(96px,4.8rem)] overflow-hidden rounded-xl bg-kinetic-raised divide-x divide-white/10"
@@ -1170,7 +1175,7 @@
                   step="0.5"
                   inputmode="decimal"
                   x-model.number="draft.rpe"
-                  class="h-12 w-[max(44px,2.2rem)] rounded-lg bg-transparent text-center font-display text-2xl font-bold tabular-nums text-white k-nospin"
+                  class="h-12 w-[max(47px,2.2rem)] rounded-lg bg-transparent text-center font-display text-2xl font-bold tabular-nums text-white k-nospin"
                 />
                 <div
                   class="flex h-12 w-[max(96px,4.8rem)] overflow-hidden rounded-xl bg-kinetic-raised divide-x divide-white/10"

@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.21.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.22.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -17,29 +17,33 @@ explique chacun de ses conseils et ne pose jamais de diagnostic.
 
 Gratuite, sans publicité, utilisable hors ligne.
 
-## 🆕 Nouveau dans la 10.21
+## 🆕 Nouveau dans la 10.22
 
-**Un seul logo, corail partout** : la connexion, l'onglet du navigateur, l'icône du site, AltStore et le
-widget Android gardaient le jaune de l'ancien habillage. Toutes ces images sortent maintenant d'un seul dessin.
+**En français partout** : séances, programmes, coach, records, succès, raccourcis et glossaire. « Push »,
+« Pull », « Legs » deviennent « Poussée », « Tirage », « Jambes ». Restent les noms d'exercices qu'on entend
+en salle (curl, dips, hip thrust…) et les sigles expliqués au glossaire (RPE, 1RM…).
 
-**Des fondations à jour** : le moteur des apps Android et iPhone protège mieux les fichiers de l'app, et
-le compte ne se déconnecte plus quand le serveur refuse un instant de prolonger une connexion encore valable.
+**Tes séances enregistrées ne changent pas** : elles gardent leur nom et restent reliées à leur modèle
+(courbes, « Dernière fois », filtres, coach). Un nom que tu as choisi reste le tien, même en anglais.
 
-**Des détails qui comptent** : à la toute première séance, « Commencer la séance » ne bouge plus sous le
-doigt. Avec un lecteur d'écran, les cartes de l'accueil et les réactions des amis se lisent en entier.
+**Un glossaire qui se lit d'un coup d'œil** : chaque définition est en entier dans la liste ; toutes
+finissaient par « … ».
+
+**Des charges toujours entières** : en séance et dans les calculateurs, « 101,25 » ne finit plus par « … »
+sur un petit écran, et « Dernière fois » montre toutes ses séries.
 
 <table>
   <tr>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Bienvenue&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Connexion&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Installer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Widget&nbsp;Android&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Accueil&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Générer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Programmes&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Glossaire&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/roadmap/10.21-bienvenue.jpg" width="183" alt="Bienvenue : le logo corail en entier, au-dessus du choix de l’objectif"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.21-connexion.jpg" width="183" alt="Connexion : le même logo corail, il était jaune"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.21-installer.jpg" width="183" alt="Bannière « Installer Kinetic » du site, avec le logo corail"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.21-widget.jpg" width="183" alt="Écran d’accueil d’un Android : le widget aux couleurs de l’app, et l’icône corail en bas"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.22-accueil.jpg" width="183" alt="Accueil : le programme « Poussée / Tirage / Jambes » et sa semaine, « Tirage B passe à vendredi »"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.22-generer.jpg" width="183" alt="Générer une séance : Poussée, Tirage, Jambes, Haut, Bas, Tout le corps"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.22-programmes.jpg" width="183" alt="Programmes : Poussée / Tirage / Jambes, Haut / Bas, Tout le corps, Un muscle par jour"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.22-glossaire.jpg" width="183" alt="Glossaire : chaque terme avec sa définition en entier, « Semaine allégée », « Max d’entraînement »"></td>
   </tr>
 </table>
 
@@ -163,7 +167,7 @@ la main n'est jamais écrasée.
 ## 🎬 Essayer en un instant
 
 Au premier lancement, choisis **Voir la démo** en haut : Kinetic se remplit avec huit semaines
-d'entraînement fictives (Push/Pull/Legs, pesées, mensurations). Tout s'efface depuis le profil.
+d'entraînement fictives (Poussée / Tirage / Jambes, pesées, mensurations). Tout s'efface depuis le profil.
 
 ## 🛠️ Sous le capot
 

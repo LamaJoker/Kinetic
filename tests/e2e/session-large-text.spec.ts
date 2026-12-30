@@ -7,7 +7,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { clickDemoAndWaitForReload } from './support/demo';
 import { pickExercise } from './support/pick-exercise';
-import { covers, textSpill } from './support/room';
+import { covers, share, textSpill } from './support/room';
 
 const BASE = 'http://localhost:3000';
 
@@ -28,16 +28,6 @@ async function demoAt(page: Page, width: number, textSize: string, path: string)
   await page.goto(BASE + path);
   await ready(page);
 }
-
-/** Pixels qui manquent au champ pour montrer ce nombre en entier. */
-const missing = (field: Locator, text: string) =>
-  field.evaluate((el, value) => {
-    const st = getComputedStyle(el);
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
-    const room = el.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
-    return Math.max(0, Math.round(ctx.measureText(value).width - room));
-  }, text);
 
 /** Lignes que prend ce texte à l'écran. */
 const linesOf = (text: Locator) =>
@@ -98,11 +88,19 @@ for (const [width, size, label] of [
 
     // Charge, reps et RPE se lisent en entier ; leurs « + » restent dans l'écran.
     for (const [id, text] of [
-      ['#f-seances-kg', '102,5'],
       ['#f-seances-reps', '15'],
       ['#f-seances-rpe', '9,5'],
     ] as const)
-      expect(await missing(page.locator(id), text), `${id} : « ${text} » coupé`).toBe(0);
+      expect(await share(page.locator(id), text), `${id} : « ${text} » coupé`).toBeLessThan(0.97);
+    // « 101,25 » : la demi-hausse que le coach conseille quand un exercice stagne.
+    const typed = page.locator('#f-seances-kg');
+    await expect(typed).toHaveValue('105');
+    for (const text of ['101.25', '102.5', '105']) {
+      await typed.fill(text);
+      await expect
+        .poll(() => share(typed, text), { message: `charge « ${text} » coupée` })
+        .toBeLessThan(0.97);
+    }
     const more = await button('Augmenter le RPE').boundingBox();
     expect(more!.x + more!.width, '« + » du RPE hors de sa carte').toBeLessThanOrEqual(width - 20);
 
@@ -162,6 +160,28 @@ for (const [width, size, label] of [
     }
   });
 }
+
+test('petit écran : toutes les séries de la dernière fois, et la charge d’une série au temps', async ({
+  page,
+}) => {
+  await demoAt(page, 360, 'normal', '/seances');
+  await page.getByRole('button', { name: /^Séance libre Commencer/ }).click();
+  await pickExercise(page, 'tirage vertical', 'lat');
+  // « (Tirage A, il y a 4 j) » prend plus de place que « (Pull A, il y a 4 j) ».
+  const last = page.getByText(/^Dernière\sfois\s\(Tirage\sA/).filter({ visible: true });
+  await expect(last).toHaveText(/·\s62,5×8$/);
+  expect(await last.evaluate((el) => el.scrollHeight - el.clientHeight), 'série cachée').toBe(0);
+
+  await pickExercise(page, 'planche', 'plank');
+  const load = page.locator('#f-seances-timed-kg').filter({ visible: true });
+  await load.fill('102.5');
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect
+      .poll(() => share(load, '102,5'), { message: `« 102,5 » coupé à ${width} px` })
+      .toBeLessThan(0.97);
+  }
+});
 
 for (const [size, label] of [
   ['large', '« Grand »'],
