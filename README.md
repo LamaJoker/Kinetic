@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.18.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.19.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -16,6 +16,31 @@ Son coach croise ces données pour dire, chaque jour, si la séance prévue tien
 explique chacun de ses conseils et ne pose jamais de diagnostic.
 
 Gratuite, sans publicité, utilisable hors ligne.
+
+## 🆕 Nouveau dans la 10.19
+
+**La Nutrition en images** : chaque aliment et chaque repas a son dessin, pour le repérer d'un coup
+d'œil dans la recherche, le journal, les recettes et l'historique. Un aliment que tu crées ou que tu
+scannes en a un aussi, choisi d'après son nom.
+
+Corrigé aussi : dans le « Défi de la semaine » entre amis, chacun retrouve son emoji.
+
+<table>
+  <tr>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Journal&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Recherche&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;En&nbsp;une&nbsp;phrase&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Historique&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/roadmap/10.19-journal.jpg" width="183" alt="Journal du jour : un dessin devant chaque aliment et chaque repas"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.19-recherche.jpg" width="183" alt="Recherche d'un aliment : chaque résultat a son dessin"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.19-phrase.jpg" width="183" alt="Un repas écrit en une phrase : trois aliments reconnus, trois dessins"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.19-historique.jpg" width="183" alt="Historique : une journée passée, un dessin par aliment"></td>
+  </tr>
+</table>
+
+Les versions précédentes, en images : [`ROADMAP.md`](ROADMAP.md#en-images).
 
 ## 👀 Aperçu
 
@@ -76,6 +101,7 @@ Gratuite, sans publicité, utilisable hors ligne.
 ### 🥗 Nutrition
 
 - Journal par repas, anneaux calories et macros, scanner de code-barres.
+- Une image pour chaque famille d'aliments et chaque repas : un aliment se repère d'un coup d'œil dans la recherche, le journal et l'historique.
 - Base d'aliments en français, valeurs crues **et cuites** pour les viandes et poissons, portions usuelles.
 - Près de 200 plats pour estimer un repas pris dehors : boulangerie, restaurant, fast-food, desserts, apéro, boissons.
 - Journée impossible à noter ? Elle sort des moyennes, sans fausser l'estimation de ta maintenance.

@@ -1,9 +1,8 @@
 # Kinetic — Blueprint produit & technique
 
-> Document de vision produit + architecture pour faire évoluer Kinetic
-> d'une to-do list sportive vers une app complète de suivi d'entraînement.
-> Exploitable directement : les modules `progression`, `analytics`,
-> `rest-timer` et `export` livrés dans cette branche sont déjà câblés.
+> Ce que fait Kinetic, pourquoi, et comment c'est construit. Écrit en mai 2026 pour passer d'une
+> to-do list sportive à une app complète de suivi d'entraînement ; l'état de chaque fonction
+> (tableaux de la partie 2) est tenu à jour à chaque version.
 
 ---
 
@@ -175,6 +174,7 @@
 | Premiers jours : exemples et import sur les pages encore vides                    | ✅ v10.16.0                    | `progression.html`, `records.html`, `friends.html` : exemple encadré, chiffres inventés et dits comme tels ; `components/import-shortcut.ts` : fichier de Strong ou Hevy lu sur place                 |
 | Succès et défis dessinés                                                          | ✅ v10.17.0                    | `lib/medals/` : 24 dessins pour les 39 badges, 7 pour les défis, les mêmes sur tous les téléphones ; badges verrouillés en gris lisible                                                               |
 | Taille du texte du téléphone suivie sur Android                                   | ✅ v10.18.0                    | `lib/text-size.ts`, `KineticTextSizePlugin.java` : la page grandit d'un bloc, avec les mêmes règles que sur iPhone ; `lib/text-fit.ts` mesure les textes coupés sur chaque page, au plus grand        |
+| Nutrition en images                                                               | ✅ v10.19.0                    | `lib/food/`, `food-picture.domain.ts` : 183 dessins générés, choisis d'après le nom de l'aliment ou du repas ; une assiette pour un nom inconnu                                                       |
 | TestFlight (compte Apple payant)                                                  | 🧪 prêt, inactif sans secrets  | `.github/workflows/testflight.yml`, `docs/testflight.md`                                                                                                                                              |
 | Apple Santé direct (IPA d'essai HealthKit)                                        | 🧪 optionnelle (compte payant) | `lib/health.ts` (`healthPlatform`), `scripts/ios-health-test.mjs`                                                                                                                                     |
 | Estimation e1RM (Epley)                                                           | ✅ existant                    | `lib/training/rpe.ts`                                                                                                                                                                                 |
