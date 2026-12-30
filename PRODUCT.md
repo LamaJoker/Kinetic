@@ -177,6 +177,9 @@
 | Nutrition en images                                                               | ✅ v10.19.0                    | `lib/food/`, `food-picture.domain.ts` : 183 dessins générés, choisis d'après le nom de l'aliment ou du repas ; une assiette pour un nom inconnu                                                       |
 | Photo de profil, montrée aux amis si on le demande                                | ✅ v10.20.0                    | `components/avatar-sheet.ts`, `lib/avatar-crop.ts` : choisie, cadrée, gardée en 256 points ; `lib/friends/photo.ts`, migration 014 : l'appareil décide, le serveur suit                               |
 | Derniers emojis dessinés                                                          | ✅ v10.20.0                    | `lib/emoji/`, `lib/emoji-directive.ts` : 52 dessins générés (amis, médailles, niveaux, Bilan, Récupération) ; les données gardent l'emoji                                                             |
+| Un seul logo, corail partout, widget Android compris                              | ✅ v10.21.0                    | `scripts/logo.mjs` : un seul dessin pour le site, les apps, le widget et le Play Store ; `tests/unit/logo.test.ts` lit les vraies images et refuse une autre couleur                                  |
+| Compte gardé si le serveur refuse un instant de le prolonger                      | ✅ v10.21.0                    | `adapter-web` avec Supabase 2.121 : une connexion encore valable reste ouverte ; la synchronisation repart dès le retour du réseau                                                                    |
+| Accueil et réactions des amis lus en entier par un lecteur d'écran                | ✅ v10.21.0                    | `dashboard.html`, `lib/friends/reactions.ts` : une carte est nommée par son contenu, une réaction dit son nombre ; `tests/e2e/a11y.spec.ts` ouvre l'accueil avec ses cartes                           |
 | TestFlight (compte Apple payant)                                                  | 🧪 prêt, inactif sans secrets  | `.github/workflows/testflight.yml`, `docs/testflight.md`                                                                                                                                              |
 | Apple Santé direct (IPA d'essai HealthKit)                                        | 🧪 optionnelle (compte payant) | `lib/health.ts` (`healthPlatform`), `scripts/ios-health-test.mjs`                                                                                                                                     |
 | Estimation e1RM (Epley)                                                           | ✅ existant                    | `lib/training/rpe.ts`                                                                                                                                                                                 |
@@ -355,12 +358,13 @@ create policy "own sets" on workout_sets
 
 ### Direction design
 
-- **Langage visuel** — inspiré d'iOS : fond noir pur, cartes en aplat gris sans bordure
-  (`#1C1C1E`), listes groupées à filets fins, barre d'onglets translucide. Mode clair
-  équivalent (`#F2F2F7` / blanc). Tokens dans `apps/web/src/styles.css`.
-- **Couleur** — un seul accent (jaune système `#FFD60A`) réservé à l'action principale et
-  à la donnée clé ; rouge `#FF453A`, bleu `#0A84FF`, vert `#30D158` pour les données.
-  Aucun halo ni dégradé décoratif.
+- **Langage visuel** — inspiré d'iOS, « nuit profonde et corail » : fond bleu nuit (`#0B0E1A`),
+  cartes ardoise (`#151A2C`) au liseré discret, listes groupées à filets fins, barre d'onglets
+  translucide. Mode clair équivalent (`#F4F3FA` / blanc). Tokens dans `apps/web/src/styles.css`.
+- **Couleur** — un accent corail (`#FF7A66`), réservé à l'action principale et à la donnée clé ;
+  quatre autres se débloquent avec les niveaux. Violet pour l'info et l'XP, turquoise pour ce qui va
+  bien, ambre pour l'attention, rouge rosé pour les erreurs : une couleur, un sens. Le logo et le
+  widget Android suivent la même palette. Une seule lueur, en haut de page.
 - **Typographie** — San Francisco sur Apple, Inter ailleurs. Échelle iOS : grand titre 34,
   titres 28/22/20, corps 17, notes 13 ; titres en gras 700, jamais plus.
 - **Densité** — gros boutons (48 px tactile mini), une action principale par écran.

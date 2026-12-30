@@ -2,7 +2,7 @@
 
 > Ton carnet d'entraînement, ta nutrition et ta récupération, réunis dans un seul coach prudent.
 
-[![Version](https://img.shields.io/badge/version-10.20.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
+[![Version](https://img.shields.io/badge/version-10.21.0-ff7a59)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Android](https://img.shields.io/badge/Android-disponible-3ddc84?logo=android&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![iPhone](https://img.shields.io/badge/iPhone-disponible-000000?logo=apple&logoColor=white)](https://github.com/LamaJoker/Kinetic/releases/latest)
 [![Langue](https://img.shields.io/badge/langue-fran%C3%A7ais-0055a4)](#)
@@ -17,26 +17,29 @@ explique chacun de ses conseils et ne pose jamais de diagnostic.
 
 Gratuite, sans publicité, utilisable hors ligne.
 
-## 🆕 Nouveau dans la 10.20
+## 🆕 Nouveau dans la 10.21
 
-**Ta photo de profil** : choisis-la ou prends-la, cadre-la du doigt ; elle s'affiche dans Profil et sur
-l'accueil. Elle reste privée : tes amis ne la voient que si tu actives « Montrer à mes amis ».
+**Un seul logo, corail partout** : la connexion, l'onglet du navigateur, l'icône du site, AltStore et le
+widget Android gardaient le jaune de l'ancien habillage. Toutes ces images sortent maintenant d'un seul dessin.
 
-**Les derniers emojis deviennent des dessins**, les mêmes sur tous les téléphones : avatars et
-réactions des amis, médailles, Bilan, récompenses de niveau, tâches de Récupération.
+**Des fondations à jour** : le moteur des apps Android et iPhone protège mieux les fichiers de l'app, et
+le compte ne se déconnecte plus quand le serveur refuse un instant de prolonger une connexion encore valable.
+
+**Des détails qui comptent** : à la toute première séance, « Commencer la séance » ne bouge plus sous le
+doigt. Avec un lecteur d'écran, les cartes de l'accueil et les réactions des amis se lisent en entier.
 
 <table>
   <tr>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Cadrer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Ma&nbsp;photo&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Amis&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
-    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Bilan&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Bienvenue&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Connexion&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Installer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+    <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Widget&nbsp;Android&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/roadmap/10.20-cadrer.jpg" width="183" alt="Cadre ta photo : une photo dans un rond, un curseur de zoom, « Montrer à mes amis » éteint"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.20-photo.jpg" width="183" alt="Photo de profil : la photo choisie, et les boutons pour la changer ou la retirer"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.20-amis.jpg" width="183" alt="Amis : le défi de la semaine et le fil, avec des photos de profil et des emojis dessinés"></td>
-    <td align="center"><img src="docs/screenshots/roadmap/10.20-bilan.jpg" width="183" alt="Bilan de l’année : la page « Records battus », avec sa coupe dessinée"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.21-bienvenue.jpg" width="183" alt="Bienvenue : le logo corail en entier, au-dessus du choix de l’objectif"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.21-connexion.jpg" width="183" alt="Connexion : le même logo corail, il était jaune"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.21-installer.jpg" width="183" alt="Bannière « Installer Kinetic » du site, avec le logo corail"></td>
+    <td align="center"><img src="docs/screenshots/roadmap/10.21-widget.jpg" width="183" alt="Écran d’accueil d’un Android : le widget aux couleurs de l’app, et l’icône corail en bas"></td>
   </tr>
 </table>
 

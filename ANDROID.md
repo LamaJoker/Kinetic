@@ -4,7 +4,7 @@ Kinetic is wrapped as a native Android app via [Capacitor](https://capacitorjs.c
 
 ## Prerequisites
 
-1. **Node.js ≥ 20** and **pnpm ≥ 9**
+1. **Node.js 24** (22.22.1 or later works too) and **pnpm ≥ 9**
 2. **Java JDK 21** (required by Capacitor 8 / AGP 8)
    - Windows: `winget install EclipseAdoptium.Temurin.21.JDK`
 3. **Android Studio** (latest stable)
@@ -137,9 +137,9 @@ pnpm android:sync       # copies dist/ into the Android project
 
 ## Patched plugin (`patches/`)
 
-`pnpm install` applies [`patches/@capacitor__browser@8.0.3.patch`](patches/@capacitor__browser@8.0.3.patch):
+`pnpm install` applies [`patches/@capacitor__browser@8.0.6.patch`](patches/@capacitor__browser@8.0.6.patch):
 `Browser.open` ("Continuer avec Google") registers its listener before starting its own screen.
-The published plugin (8.0.3, and still 9.0.3) does it after: on a busy phone that screen came
+The published plugin (8.0.6, and still 9.0.3) does it after: on a busy phone that screen came
 first, found nothing to open and stayed, empty and transparent, over the app. When upgrading
 `@capacitor/browser`, redo the patch with `pnpm patch`, or drop it once the plugin is fixed:
 `tests/unit/android-browser-plugin.test.ts` reads the code Gradle compiles and tells which.
@@ -210,7 +210,8 @@ The app ships a "streak + daily routine" widget
 `KineticWidget` Capacitor plugin (`KineticWidgetPlugin.java` ↔ `src/lib/widget.ts`)
 every time a routine task changes; the widget re-reads it every 30 minutes so the
 day rolls over even if the app stays closed. Tapping it opens the routine
-(`com.lamajoker.kinetic://open/vitalite`).
+(`com.lamajoker.kinetic://open/vitalite`). Its colours (`res/values/widget.xml`) are those of the app
+in dark mode, and its logo comes from `pnpm assets`; tests compare them.
 
 Users add it from Profile → "Ajouter le widget", or by long-pressing the home screen.
 
@@ -265,7 +266,8 @@ splash screens are rendered from the same logo:
 pnpm assets
 ```
 
-Edit the SVG at the top of `scripts/generate-native-assets.mjs` to change the logo.
+Edit `scripts/logo.mjs` to change the logo: the site, Android, iPhone, AltStore and Play Store images
+all come from it.
 
 ## Publishing
 

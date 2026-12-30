@@ -144,7 +144,7 @@ test('Nutrition : chaque liste se lit en entier, images comprises', async ({ pag
   await check('aliment choisi', '.k-sheet');
   await sheet.getByRole('button', { name: 'Fermer' }).click();
   await button(page, /^Copier un repas d’un autre jour dans Dîner/).click();
-  await expect(button(page, /^Copier Déjeuner \(/)).toBeVisible();
+  await expect(button(page, /^Copier Déjeuner \d/)).toBeVisible();
   await check('repas d’un autre jour', '.k-sheet');
   await open(page, '/nutrition-historique');
   await button(page, /^mar\. 15 déc\./).click(); // hier, pour la démo
@@ -233,7 +233,7 @@ test.describe('320 px, texte au plus grand', () => {
     await page.evaluate(() => localStorage.setItem('kinetic:first-run-tour', 'replay'));
     await page.goto(`${BASE}/`);
     const bubble = page.locator('.k-tour-bubble');
-    for (let last = false; !last; ) {
+    for (let last = false; !last;) {
       await expect(bubble).toBeVisible();
       await expect(bubble).not.toHaveClass(/is-changing/);
       const title = await bubble.getByRole('heading').innerText();
